@@ -60,3 +60,14 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 #selection-marquee{position:fixed;z-index:2;pointer-events:none;border:1px solid #a9c6ff;background:#759deb26;box-shadow:0 0 0 1px #17233740}
 .shape #selection-marquee{border-color:#365c96;background:#658ad421}
 @media(max-width:480px){.zoom-tools #reset-view,.view-tools button{gap:4px;padding-inline:6px}}
+
+.layers ul{list-style:none;margin:0;padding:0;min-width:0}
+.layers ul ul{margin-left:10px;padding-left:8px;border-left:1px solid var(--line)}
+.layers li>div{display:flex;align-items:center;min-height:30px;gap:2px}
+.layers .layer-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.layers span.layer-name{font-size:13px;padding:4px}
+.layers .layer-toggle{flex:none;width:24px;height:30px;padding:0;display:grid;place-items:center}
+.layer-toggle::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.layer-toggle[aria-expanded=true]::before{transform:rotate(135deg)}
+.layers .layer-ungroup{font-size:11px;color:var(--muted);padding:6px 4px}
+#object-bar strong{max-width:min(42vw,24ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

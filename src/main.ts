@@ -13,7 +13,9 @@ import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
 import {workspace} from './workspace';
 import {bindZoom} from './zoom';
-import {bindMultiSelect,extendBounds,type ScreenBounds} from './multi-select';
+import {groupLabel,renderLayers} from './layers';
+import {crossingObjects} from './marquee';
+import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
 import './style.css';
@@ -350,7 +352,7 @@ function sync(){
  el('object-bar').hidden=!!multiIds.size || (!selected && mode!=='draw');
  el('ungroup').hidden=!current()?.groups?.length;
  if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
- refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?.groups?.length?'Group':t?t.name:'Brush';const v=t||brush;
+ refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?.groups?.length?groupLabel(t,selectionId(t)):t?t.name:'Brush';const v=t||brush;
  el('smoothing-label').hidden=!!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
  const svgFace=selectedTubes().find(member=>member.holes);
  el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
@@ -358,25 +360,15 @@ function sync(){
  el('object-title').textContent=t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
- input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);el<HTMLSelectElement>('wall').value=project.wall;el('layers').replaceChildren();
+ input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);el<HTMLSelectElement>('wall').value=project.wall;
  const groupId=selectedGroupId();
  el('delete-label').textContent=t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
- const listed=new Set<string>();
- for(const t of project.tubes){
-   const id=selectionId(t);
-   if(listed.has(id))continue;
-   listed.add(id);
-   const b=document.createElement('button');
-   b.textContent=t.groups?.length?'Group':t.name;b.style.color=t.color;
-   b.setAttribute('aria-pressed',String(multiIds.has(id) || id===groupId));
-   b.onclick=event=>{
-     setMode('select');
-     const ids=event.shiftKey?selectionKeys():new Set<string>();
-     if(!ids.delete(id))ids.add(id);
-     selectObjects(ids);
-   };
-   el('layers').append(b)
- }
+ renderLayers(el('layers'),project.tubes,selectionKeys(),(id,shift)=>{
+   setMode('select');
+   const ids=shift?selectionKeys():new Set<string>();
+   if(!ids.delete(id))ids.add(id);
+   selectObjects(ids);
+ },ungroupLayer);
  el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()
 }
 function selectionKeys(){
@@ -543,18 +535,26 @@ el('make-group').onclick=()=>{
   for(const t of project.tubes)if(multiIds.has(selectionId(t)))t.groups=[...(t.groups??[]),id];
   multiIds.clear();selected=id;setMode('select');rebuild();recordEdit();
 };
-el('ungroup').onclick=()=>{
-  const members=selectedTubes();
-  if(!members[0]?.groups?.length)return;
-  for(const t of members){t.groups!.pop();if(!t.groups!.length)delete t.groups}
-  selected=null;multiIds.clear();
-  for(const t of members)multiIds.add(selectionId(t));
-  sync();rebuild();recordEdit();
-};
+function ungroupLayer(id:string){
+  const promoted=new Set<string>();
+  for(const t of project.tubes){
+    if(!t.groups?.includes(id))continue;
+    t.groups=t.groups.filter(group=>group!==id);
+    if(!t.groups.length)delete t.groups;
+    if(t.textGroup?.id===id)delete t.textGroup;
+    promoted.add(selectionId(t));
+  }
+  if(!promoted.size)return;
+  multiIds.clear();
+  selected=promoted.size===1?[...promoted][0]:null;
+  if(promoted.size>1)for(const key of promoted)multiIds.add(key);
+  setMode('select');rebuild();recordEdit();
+}
+el('ungroup').onclick=()=>{if(selected)ungroupLayer(selected)};
 el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)return;
  const ids=new Map<string,string>();
  const copyId=(id:string)=>{if(!ids.has(id))ids.set(id,crypto.randomUUID());return ids.get(id)!};
- const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId:t.groupId && copyId(t.groupId),groups:t.groups?.map(copyId),...offsetGeometry(t,.15,-.15)}));
+ const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId:t.groupId && copyId(t.groupId),groups:t.groups?.map(copyId),textGroup:t.textGroup && {...t.textGroup,id:copyId(t.textGroup.id)},...offsetGeometry(t,.15,-.15)}));
  project.tubes.push(...copies);selected=selectionId(copies[0]);sync();rebuild();recordEdit()};
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
@@ -571,6 +571,13 @@ document.addEventListener('keydown',event=>{
     return;
   }
   const key=event.key.toLowerCase();
+  if(key==='g' && !textDialog.open){
+    const action=event.shiftKey?el('ungroup'):el('make-group');
+    if(event.shiftKey?current()?.groups?.length:multiIds.size>1){
+      event.preventDefault();if(!event.repeat)action.click();
+    }
+    return;
+  }
   const redo=key==='z' && event.shiftKey || key==='y' && event.ctrlKey && !event.shiftKey;
   if(key!=='z' && !redo)return;
   event.preventDefault();
@@ -612,30 +619,18 @@ for(const surface of [c,draftSurface]){
   cancelMulti=bindMultiSelect(surface,{
     enabled:()=>mode==='select',selection:selectionKeys,select:selectObjects,tubes:()=>project.tubes,
     marquee:el('selection-marquee'),
-    bounds:()=>{
-      const boxes=new Map<string,ScreenBounds>();
+    crossing:rect=>{
+      const projection=new THREE.Matrix4();
       if(surface===draftSurface){
-        const keys=new Map(project.tubes.map(t=>[t.id,selectionId(t)]));
-        for(const shape of Array.from(draftSurface.querySelectorAll<SVGGraphicsElement>('polyline[data-tube],path[data-tube]'))){
-          const id=keys.get(shape.dataset.tube!);
-          if(id)extendBounds(boxes,id,shape.getBoundingClientRect());
-        }
+        const m=draftSurface.getScreenCTM()!;
+        projection.set(m.a,-m.c,0,m.e, m.b,-m.d,0,m.f, 0,0,0,0, 0,0,0,1);
       }else{
-        const canvas=c.getBoundingClientRect();
-        const vertex=new THREE.Vector3();
-        for(const mesh of group.children){
-          if(!(mesh instanceof THREE.Mesh) || !mesh.userData.id)continue;
-          const positions=mesh.geometry.getAttribute('position');
-          const b={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
-          for(let i=0;i<positions.count;i++){
-            vertex.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld).project(camera);
-            const x=canvas.left+(1+vertex.x)*canvas.width/2,y=canvas.top+(1-vertex.y)*canvas.height/2;
-            b.left=Math.min(b.left,x);b.right=Math.max(b.right,x);b.top=Math.min(b.top,y);b.bottom=Math.max(b.bottom,y);
-          }
-          extendBounds(boxes,mesh.userData.id,b);
-        }
+        const {width,height,left,top}=c.getBoundingClientRect();
+        projection.set(width/2,0,0,left+width/2, 0,-height/2,0,top+height/2, 0,0,1,0, 0,0,0,1);
+        projection.multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
       }
-      return boxes;
+      group.updateMatrixWorld(true);
+      return crossingObjects(group,projection,rect);
     },
     hit:e=>{
       if(surface===c)return cast(e).intersectObjects(group.children)[0]?.object.userData.id;

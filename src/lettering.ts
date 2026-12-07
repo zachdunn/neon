@@ -31,9 +31,10 @@ export function lettering(text:string,brush:Pick<Tube,'color'|'radius'|'emission
     }
     offset+=glyph.ha/font.data.resolution;
   }
+  const textGroup={id:crypto.randomUUID(),label:text.trim()};
   const scale=Math.min(.95,4.2/(right-left));
   return contours.map(({name,groupId,points})=>({
     ...tube(name,points.map(([x,y])=>[(x-(left+right)/2)*scale,(y-(top+bottom)/2)*scale]),brush.color),
-    groupId,radius:Math.min(brush.radius,scale*.035),emission:brush.emission,depth:brush.depth
+    groupId,groups:[textGroup.id],textGroup,radius:Math.min(brush.radius,scale*.035),emission:brush.emission,depth:brush.depth
   }));
 }

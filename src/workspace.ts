@@ -26,14 +26,14 @@ export const workspace=`${editorIcons}
 </div>
 <div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom">${icon('maximize')}Reset view</button></div>
 <div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">${icon('globe')}Orbit</button><button id="power">${icon('power')}Power</button></div>
-<nav class="tools" aria-label="Creation tools"><button id="select" title="Select an item or drag a box around several · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
-<div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" class="solid">Group</button></div>
+<nav class="tools" aria-label="Creation tools"><button id="select" title="Select an item or drag across items to select them · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
+<div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
-<button id="ungroup" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
+<button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
 <section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
-<h3>Objects</h3><div class="layers" id="layers"></div></section>
+<h3>Layers</h3><div class="layers" id="layers"></div></section>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>

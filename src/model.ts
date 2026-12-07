@@ -1,5 +1,5 @@
 export type Point = [number,number];
-export type Tube = {id:string; name:string; groupId?:string; groups?:string[]; points:Point[]; holes?:Point[][]; svgStyle?:'solid'|'outline'; svgBorder?:boolean; color:string; radius:number; emission:number; depth:number; bend?:"rounded"; smoothing?:number};
+export type Tube = {id:string; name:string; groupId?:string; groups?:string[]; textGroup?:{id:string;label:string}; points:Point[]; holes?:Point[][]; svgStyle?:'solid'|'outline'; svgBorder?:boolean; color:string; radius:number; emission:number; depth:number; bend?:"rounded"; smoothing?:number};
 // Manual groups wrap existing objects, including glyphs and imported logos.
 export const selectionId=(t:Tube)=>t.groups?.at(-1) ?? t.groupId ?? t.id;
 // Filled faces store the outer contour in points and their cutouts in holes.
