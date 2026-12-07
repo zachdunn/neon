@@ -16,7 +16,7 @@ import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
 import {workspace} from './workspace';
 import {bindZoom} from './zoom';
-import {groupLabel,renderLayers} from './layers';
+import {renderLayers} from './layers';
 import {crossingObjects} from './marquee';
 import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
@@ -388,6 +388,17 @@ function scaleHalo(){
   }
 }
 
+const scenePanel=el('scene-menu');
+const sceneToggle=el('scene-toggle');
+function setSceneOpen(open:boolean){
+  scenePanel.hidden=!open;
+  sceneToggle.hidden=open;
+  sceneToggle.setAttribute('aria-expanded',String(open));
+  (open?el('scene-close'):sceneToggle).focus();
+}
+sceneToggle.onclick=()=>setSceneOpen(true);
+el('scene-close').onclick=()=>setSceneOpen(false);
+
 const metricsToggle=input('show-metrics');
 const metrics=el('performance-metrics');
 metricsToggle.checked=localStorage.getItem('neon-performance')==='on';
@@ -447,7 +458,7 @@ function sync(){
  el('object-bar').hidden=!!multiIds.size || (!selected && mode!=='draw');
  el('ungroup').hidden=!current()?.groups?.length;
  if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
- refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?.groups?.length?groupLabel(t,selectionId(t)):t?t.name:'Brush';const v=t||brush;
+ refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();const v=t||brush;
  el('smoothing-label').hidden=!!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
  const svgFace=selectedTubes().find(member=>member.holes);
  el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
@@ -783,7 +794,8 @@ el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
   if(textDialog.open || el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
   if(event.key==='Escape' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open],:popover-open')){
-    activateOrbit();
+    if(!scenePanel.hidden)setSceneOpen(false);
+    else activateOrbit();
     return;
   }
   const target=event.target;

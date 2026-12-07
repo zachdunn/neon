@@ -11,10 +11,11 @@ export const workspace=`${editorIcons}
 <header><div class="identity"><h1 aria-label="Neon"><svg class="neon-wordmark" viewBox="0 0 100 34" aria-hidden="true" focusable="false"><g transform="translate(8 4) skewX(-12)" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25V3Q2 0 4 3L17 23Q19 26 19 23V1 M43 1H30Q26 1 26 5V21Q26 25 30 25H43 M30 13H40 M67 10V8Q67 1 59 1H57Q49 1 49 9V17Q49 25 57 25H59Q67 25 67 18V14 M74 25V3Q74 0 76 3L89 23Q91 26 91 23V1"/></g></svg></h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
-<button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
+<button class="solid" popovertarget="exports">Export</button></div></header>
 <input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
 <div id="render"></div><span id="performance-metrics" hidden></span><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
+<button id="scene-toggle" class="panel-icon" aria-label="Open scene panel" title="Open scene panel" aria-controls="scene-menu" aria-expanded="false">${icon('chevron-right')}</button>
 <div id="compass" role="group" aria-label="Camera orientation" title="Drag to orbit · Click an axis to snap">
   <svg viewBox="-42 -42 84 84" aria-hidden="true">
     <circle r="32" fill="none" stroke="currentColor" opacity=".16"></circle>
@@ -29,9 +30,9 @@ export const workspace=`${editorIcons}
 <div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="power">${icon('power')}Power</button></div>
 <nav class="tools" aria-label="Editor tools"><button id="orbit" title="Drag to orbit in Light view (Esc)">${icon('globe')}Orbit</button><button id="select" title="Select an item or drag across items to select them · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div>
-<div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
-<button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
-<section class="popover scene" id="scene-menu" popover><h2>Scene</h2><fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
+<div id="object-bar" hidden><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
+<button popovertarget="object-menu" aria-label="Object settings" title="Object settings">${icon('sliders')}</button></div><small id="status" role="status"></small></div>
+<aside class="popover scene" id="scene-menu" aria-labelledby="scene-heading" hidden><div class="scene-heading"><h2 id="scene-heading">Scene</h2><button id="scene-close" class="panel-icon" aria-label="Close scene panel" title="Close scene panel">${icon('chevron-right')}</button></div><fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
 ${(Object.keys(surfaces) as Surface[]).map(surface => `<label class="wall-choice">
   <input type="radio" name="wall" value="${surface}" id="wall-${surface}">
   <span class="wall-sample" aria-hidden="true">${surface === 'floating' ? '' : `<img alt="" src="${materialUrl(surface)}">`}</span>
@@ -40,10 +41,11 @@ ${(Object.keys(surfaces) as Surface[]).map(surface => `<label class="wall-choice
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
 <label><input id="show-metrics" type="checkbox"> Show performance metrics</label>
-<h3>Layers</h3><div class="layers" id="layers"></div></section>
+<h3>Layers</h3><div class="layers" id="layers"></div></aside>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
+<button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
 <div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
 <dialog id="new-dialog" aria-labelledby="new-heading"><form method="dialog">
 <h2 id="new-heading">Start a new sign?</h2><p>This clears the current sign, scene settings, and undo history.</p>
