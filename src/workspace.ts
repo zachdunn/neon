@@ -28,6 +28,10 @@ export const workspace=`
 <section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
+<details><summary>Advanced rendering</summary>
+<label>Renderer<select id="renderer-preference"><option value="auto">Automatic</option><option value="webgpu">WebGPU</option><option value="webgl">WebGL 2</option></select></label>
+<label>Quality<select id="render-quality"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High fidelity</option></select></label>
+<small id="renderer-status" role="status">Initializing renderer</small></details>
 <h3>Objects</h3><div class="layers" id="layers"></div></section>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2>Tube</h2>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
