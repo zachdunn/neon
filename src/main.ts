@@ -7,6 +7,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {presets,tube,type Project,type Point,type Tube} from './model';
+import {bracketPositions} from './bracket-placement';
 import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
@@ -240,7 +241,22 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    const core=new THREE.MeshStandardMaterial({color:t.color,emissive:t.color,emissiveIntensity:t.emission*1.3});
    addTube(t.radius*.74,core,false);
  }
- if(project.wall!=='floating' && project.showMounts!==false){const len=path.getLength(),count=clamp(Math.ceil(len/.75),2,10);for(let i=0;i<count;i++){const p=path.getPointAt((i+.5)/count);const back=-num('gap'),length=p.z-back;if(length<=.02)continue;const stem=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,length,10),new THREE.MeshStandardMaterial({color:'#36323b',metalness:.65,roughness:.45}));stem.rotation.x=Math.PI/2;stem.position.set(p.x,p.y,back+length/2);stem.castShadow=true;mounts.add(stem);const foot=new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,.015,12),new THREE.MeshStandardMaterial({color:'#55515a',metalness:.5,roughness:.55}));foot.rotation.x=Math.PI/2;foot.position.set(p.x,p.y,back+.008);foot.castShadow=true;mounts.add(foot)}}
+ if(project.wall!=='floating' && project.showMounts!==false){
+   const back=-num('gap');
+   for(const p of bracketPositions(path,closed)){
+     const length=p.z-back;
+     if(length<=.02)continue;
+     const stem=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,length,10),new THREE.MeshStandardMaterial({color:'#36323b',metalness:.65,roughness:.45}));
+     stem.rotation.x=Math.PI/2;
+     stem.position.set(p.x,p.y,back+length/2);
+     stem.castShadow=true;
+     const foot=new THREE.Mesh(new THREE.CylinderGeometry(.027,.027,.015,12),new THREE.MeshStandardMaterial({color:'#55515a',metalness:.5,roughness:.55}));
+     foot.rotation.x=Math.PI/2;
+     foot.position.set(p.x,p.y,back+.008);
+     foot.castShadow=true;
+     mounts.add(stem,foot);
+   }
+ }
  }
  // Bound total light count for mobile. Distribute across all tubes, proportional to length.
  const total=paths.reduce((n,p)=>n+p.c.getLength(),0);
