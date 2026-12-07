@@ -47,3 +47,9 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 #gallery-status:not(:empty){display:block;margin-bottom:12px}
 #status:not(:empty){bottom:68px;max-width:min(340px,85%);padding:6px 9px;border-radius:4px;z-index:3}
 @media(max-width:720px){#status:not(:empty){bottom:122px}.tools button{padding-inline:9px}}
+
+#multi-bar{position:absolute;z-index:2;left:50%;bottom:76px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 12px;font-size:13px}
+#multi-count{font-variant-numeric:tabular-nums}
+#draft .group-frame{fill:none;stroke:#353e36;stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none}
+@media(max-width:720px){.tools{max-width:calc(100% - 12px)}.tools button{min-height:44px;gap:4px;padding-inline:8px}#multi-bar{bottom:72px}#multi-bar button,#ungroup{min-height:40px}}
+@media(max-width:360px){.tools i{display:none}}

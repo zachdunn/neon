@@ -1,14 +1,15 @@
 import {contourHandles,dragContour} from './contour-handles';
-import {displayTubes,offsetGeometry,type Tube,type Point} from './model';
+import {displayTubes,selectionId,offsetGeometry,type Tube,type Point} from './model';
+import {draftHit} from './draft-hit';
 import {tubePath} from './tube-path';
 
 type Hooks={
-  tubes:()=>Tube[], selected:()=>string|null, mode:()=>string,
+  tubes:()=>Tube[], selected:()=>string|null, multi:()=>ReadonlySet<string>, mode:()=>string,
   select:(id:string|null)=>void, draw:(p:Point)=>Tube, text:(p:Point)=>void,
   changed:()=>void, finish:()=>void
 };
 export function draftEditor(svg:SVGSVGElement,h:Hooks){
-  const key=(t:Tube)=>t.groupId??t.id;
+  const key=selectionId;
   let draggedRing:Point[]|undefined;
   let dragIndices:number[]=[];
   function render(){
@@ -32,7 +33,7 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
       line.setAttribute('stroke-width',String(tube.radius*2));
       line.setAttribute('data-tube',tube.id);
       svg.append(line);
-      if(key(tube)!==h.selected() || h.mode()!=='select' || tube.groupId || tube.svgStyle)continue;
+      if(key(tube)!==h.selected() || h.mode()!=='select' || tube.groups?.length || tube.groupId || tube.svgStyle)continue;
       let previous:Point|undefined;
       tube.points.forEach(([x,y],i)=>{
         if(closed && i===tube.points.length-1)return;
@@ -42,6 +43,23 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
         dot.setAttribute('data-tube',tube.id);dot.setAttribute('data-index',String(i));
         svg.append(dot);previous=[x,y];
       });
+    }
+    const frames=new Map<string,{left:number,right:number,top:number,bottom:number}>();
+    for(const t of h.tubes()){
+      const id=key(t);
+      if(!(h.mode()==='multi' && h.multi().has(id)) && !(t.groups?.length && h.mode()==='select' && h.selected()===id))continue;
+      const box=frames.get(id)??{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+      for(const [x,y] of t.points){
+        box.left=Math.min(box.left,x-t.radius);box.right=Math.max(box.right,x+t.radius);
+        box.top=Math.min(box.top,-y-t.radius);box.bottom=Math.max(box.bottom,-y+t.radius);
+      }
+      frames.set(id,box);
+    }
+    for(const b of frames.values()){
+      const frame=document.createElementNS(svg.namespaceURI,'rect');
+      frame.setAttribute('x',String(b.left));frame.setAttribute('y',String(b.top));
+      frame.setAttribute('width',String(b.right-b.left));frame.setAttribute('height',String(b.bottom-b.top));
+      frame.setAttribute('class','group-frame');svg.append(frame);
     }
     if(h.mode()!=='select')return;
     const part=h.tubes().find(t=>t.id===h.selected() && (t.svgStyle || t.holes));
@@ -62,28 +80,33 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
     return [p.x,-p.y];
   }
   let move:((p:Point)=>void)|undefined;
+  let touchStart:Point|undefined;
   svg.onpointerdown=e=>{
     if(!e.isPrimary || e.button!==0)return;
     const p=point(e);
+    touchStart=e.pointerType==='touch' && h.mode()==='select'?[e.clientX,e.clientY]:undefined;
     if(h.mode()==='text'){h.text(p);return}
     if(h.mode()==='draw'){
       const t=h.draw(p);
       move=q=>{const last=t.points[t.points.length-1];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.025)t.points.push(q)};
     }else{
-      const target=e.target as SVGElement;
+      const target=draftHit(svg,e,h.tubes());
       const tube=h.tubes().find(t=>t.id===target.dataset.tube);
-      h.select(tube ? (tube.svgStyle || tube.holes ? tube.id : key(tube)) : null);
+      h.select(tube ? (!tube.groups?.length && (tube.svgStyle || tube.holes) ? tube.id : key(tube)) : null);
       if(!tube)return;
       if(target.dataset.ring!==undefined){
         const r=Number(target.dataset.ring);
         draggedRing=r===0?tube.points:tube.holes![r-1];
         const handles=contourHandles(draggedRing);
         dragIndices=handles.indices;
-        move=dragContour(draggedRing,Number(target.dataset.index),handles);
+        const index=Number(target.dataset.index),anchor=draggedRing[index];
+        const deform=dragContour(draggedRing,index,handles);
+        move=q=>deform([anchor[0]+q[0]-p[0],anchor[1]+q[1]-p[1]]);
       }else if(target.dataset.index!==undefined){
         const i=Number(target.dataset.index),last=tube.points.length-1;
         const closed=tubePath(tube).closed;
-        move=q=>{tube.points[i]=q;if(i===0 && closed)tube.points[last]=[...q]};
+        const anchor=tube.points[i];
+        move=q=>{tube.points[i]=[anchor[0]+q[0]-p[0],anchor[1]+q[1]-p[1]];if(i===0 && closed)tube.points[last]=[...tube.points[i]]};
       }else{
         const members=h.tubes().filter(t=>key(t)===key(tube)).map(t=>({t,geometry:{points:t.points,holes:t.holes}}));
         move=q=>{for(const {t,geometry} of members)Object.assign(t,offsetGeometry(geometry,q[0]-p[0],q[1]-p[1]))};
@@ -92,7 +115,12 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
     svg.setPointerCapture(e.pointerId);
     h.changed();
   };
-  svg.onpointermove=e=>{if(move && svg.hasPointerCapture(e.pointerId)){move(point(e));h.changed()}};
+  svg.onpointermove=e=>{
+    if(!move || !svg.hasPointerCapture(e.pointerId))return;
+    if(touchStart && Math.hypot(e.clientX-touchStart[0],e.clientY-touchStart[1])<4)return;
+    touchStart=undefined;
+    move(point(e));h.changed();
+  };
   svg.onpointerup=svg.onpointercancel=e=>{if(move && svg.hasPointerCapture(e.pointerId)){move=undefined;draggedRing=undefined;h.finish()}};
   return {render,cancel:()=>{move=undefined;draggedRing=undefined},point};
 }

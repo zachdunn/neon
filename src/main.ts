@@ -6,13 +6,15 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {displayTubes,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
+import {displayTubes,selectionId,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
 import {bracketPositions} from './bracket-placement';
 import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
 import {workspace} from './workspace';
 import {bindZoom} from './zoom';
+import {bindMultiSelect} from './multi-select';
+import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
 import './style.css';
 const app=document.querySelector<HTMLDivElement>('#app')!;
@@ -28,11 +30,11 @@ let mounts:THREE.Group;
 const lightPool:THREE.PointLight[]=[];
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const brush={color:'#ff58ad',radius:.025,emission:2,depth:0,smoothing:.10};
-const selectionId=(t:Tube)=>t.groupId??t.id;
+const multiIds=new Set<string>();
 // A Shape canvas hit identifies an SVG part. Layers and Light select a group.
 const matchesSelection=(t:Tube)=>t.id===selected || selectionId(t)===selected;
 const current=()=>project.tubes.find(matchesSelection);
-const selectedGroupId=()=>current()?.groupId ?? selected;
+const selectedGroupId=()=>{const t=current();return t?selectionId(t):selected};
 function selectedTubes(){
   const id=selectedGroupId();
   return project.tubes.filter(t=>selectionId(t)===id);
@@ -46,8 +48,8 @@ function beginText(p:Point){
   textDialog.showModal();input('sign-text').focus();
 }
 const draft=draftEditor(document.querySelector<SVGSVGElement>('#draft')!,{
-  tubes:()=>project.tubes,selected:()=>selected,mode:()=>mode,
-  select:id=>{selected=id;edits[cursor].selection=id;sync()},
+  tubes:()=>project.tubes,selected:()=>selected,multi:()=>multiIds,mode:()=>mode,
+  select:id=>{selected=id;rememberSingle(id);sync()},
   draw:p=>{const t={...tube('Freehand tube',[p,[p[0]+.001,p[1]]]),...brush};project.tubes.push(t);selected=t.id;return t},
   text:beginText,changed:()=>rebuild(),finish:()=>{sync();recordEdit()}
 });
@@ -154,7 +156,7 @@ document.addEventListener('input',values);
 function editorState(){
   return {project:structuredClone(project),brush:{...brush},powered,settings:sceneControls.map(id=>input(id).value)};
 }
-type HistoryEntry={state:ReturnType<typeof editorState>,selection:string|null};
+type HistoryEntry={state:ReturnType<typeof editorState>,selection:string|null,multi?:string[]};
 const edits:HistoryEntry[]=[];
 let cursor=-1;
 function updateHistoryButtons(){
@@ -165,7 +167,7 @@ function recordEdit(){
   const state=editorState();
   if(cursor>=0 && JSON.stringify(state)===JSON.stringify(edits[cursor].state))return;
   edits.splice(cursor+1);
-  edits.push({state,selection:selected});
+  edits.push({state,selection:selected,multi:mode==='multi'?[...multiIds]:undefined});
   if(edits.length>41)edits.shift();
   cursor=edits.length-1;
   updateHistoryButtons();
@@ -174,9 +176,14 @@ function stepHistory(direction:number){
   const next=cursor+direction;
   if(next<0 || next>=edits.length)return;
   cursor=next;
-  const {state,selection}=edits[cursor];
+  const {state,selection,multi}=edits[cursor];
   project=structuredClone(state.project);
   selected=selection;
+  multiIds.clear();
+  if(multi){
+    setMode('multi');
+    multiIds.clear();for(const id of multi)multiIds.add(id);
+  }else if(mode==='multi')setMode('select');
   if(!shaping)selected=selectedGroupId();
   Object.assign(brush,state.brush);
   powered=state.powered;
@@ -190,10 +197,10 @@ const minimum=new THREE.Vector3(),maximum=new THREE.Vector3(),projected=new THRE
 let hasFrame=false;
 function refreshSelection(){
   hasFrame=false;
-  if(selected && group && mode==='select'){
+  if(group && ((selected && mode==='select') || (mode==='multi' && multiIds.size))){
     minimum.setScalar(Infinity);maximum.setScalar(-Infinity);
     for(const mesh of group.children){
-      if(!(mesh instanceof THREE.Mesh) || mesh.userData.id!==selected)continue;
+      if(!(mesh instanceof THREE.Mesh) || (mode==='multi'?!multiIds.has(mesh.userData.id):mesh.userData.id!==selected))continue;
       if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
       const box=mesh.geometry.boundingBox;
       minimum.min(projected.copy(box.min).add(mesh.position));
@@ -337,26 +344,44 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
  composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
 function sync(){
  if(shaping)draft.render();
- el('object-bar').hidden=!selected && mode!=='draw';
+ el('multi-bar').hidden=mode!=='multi';
+ el('multi-count').textContent=multiIds.size?multiIds.size+' selected':'Tap items to select';
+ el<HTMLButtonElement>('make-group').disabled=multiIds.size<2;
+ el('object-bar').hidden=mode==='multi' || (!selected && mode!=='draw');
+ el('ungroup').hidden=!current()?.groups?.length;
  if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
- refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?t.name:'Brush';const v=t||brush;
- el('smoothing-label').hidden=!!t && t.smoothing===undefined && t.name!=='Freehand tube';
+ refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?.groups?.length?'Group':t?t.name:'Brush';const v=t||brush;
+ el('smoothing-label').hidden=!!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
  const svgFace=selectedTubes().find(member=>member.holes);
- el('svg-style-row').hidden=!svgFace;
+ el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
  el<HTMLSelectElement>('svg-style').value=svgFace?.svgStyle ?? 'solid';
- el('object-title').textContent=svgFace || t?.svgStyle?'SVG':'Tube';
+ el('object-title').textContent=t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
  input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);el<HTMLSelectElement>('wall').value=project.wall;el('layers').replaceChildren();
  const groupId=selectedGroupId();
- el('delete').textContent=selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
+ el('delete').textContent=t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
  const listed=new Set<string>();
  for(const t of project.tubes){
    const id=selectionId(t);
    if(listed.has(id))continue;
    listed.add(id);
-   const b=document.createElement('button');b.textContent='∿ '+t.name;b.style.color=t.color;b.setAttribute('aria-pressed',String(id===groupId));b.onclick=()=>{selected=id;edits[cursor].selection=selected;setMode('select');sync()};el('layers').append(b)}el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()}
-function setMode(m:string){mode=m;el('viewport').dataset.mode=m;if(renderer)renderer.domElement.style.cursor='';refreshSelection();if(controls)controls.enabled=m==='orbit';el('text-tool').setAttribute('aria-pressed',String(m==='text'));el('status').textContent=m==='text'?'Click to place text':'';for(const k of ['select','draw','orbit'])el(k).setAttribute('aria-pressed',String(k===m));if(m==='draw'){selected=null;aim(new THREE.Vector3(0,0,1))}sync()}
+   const b=document.createElement('button');b.textContent=t.groups?.length?'Group':'∿ '+t.name;b.style.color=t.color;b.setAttribute('aria-pressed',String(mode==='multi'?multiIds.has(id):id===groupId));b.onclick=()=>{if(mode==='multi'){if(!multiIds.delete(id))multiIds.add(id);multiChanged();return}selected=id;rememberSingle(selected);setMode('select');sync()};el('layers').append(b)}el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()}
+function rememberSingle(id:string|null){
+  edits[cursor].selection=id;
+  edits[cursor].multi=undefined;
+}
+function multiChanged(){
+  if(edits[cursor]){edits[cursor].multi=[...multiIds];edits[cursor].selection=null}
+  sync();
+}
+function setMode(m:string){
+  if(m==='multi' && mode!=='multi'){
+    const id=selectedGroupId();
+    if(id)multiIds.add(id);
+    selected=null;
+  }else if(m!=='multi')multiIds.clear();
+  mode=m;el('viewport').dataset.mode=m;if(renderer)renderer.domElement.style.cursor='';refreshSelection();if(controls)controls.enabled=m==='orbit';el('text-tool').setAttribute('aria-pressed',String(m==='text'));el('status').textContent=m==='text'?'Click to place text':'';for(const k of ['select','multi','draw','orbit'])el(k).setAttribute('aria-pressed',String(k===m));if(m==='draw'){selected=null;aim(new THREE.Vector3(0,0,1))}sync()}
 function resetView(){
   // Finish any damped orbit movement before restoring the starting frame.
   const damping=controls.enableDamping;
@@ -370,10 +395,10 @@ function resetView(){
   controls.update();
   matchDraftFraming();
 }
-function open(p:Project){project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!renderer)init();resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
+function open(p:Project){multiIds.clear();project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!renderer)init();resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
 for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width','.045');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
 el('back').onclick=()=>{document.body.classList.remove('editing');el('title').textContent='Gallery';el('home').hidden=false;el('editor').hidden=true;el('back').hidden=true};
-for(const k of ['select','draw','orbit'])el(k).onclick=()=>setMode(k);el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
+for(const k of ['select','multi','draw','orbit'])el(k).onclick=()=>setMode(k);el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
 for(const [id,key] of [['color','color'],['diam','radius'],['emit','emission'],['depth','depth']] as const){input(id).oninput=()=>{for(const target of selected?selectedTubes():[brush]){if(key==='color')target.color=input(id).value;else target[key]=num(id)}rebuild()};input(id).onchange=()=>{sync();recordEdit()}}
 el<HTMLSelectElement>('smoothing').onchange=()=>{
   const width=num('smoothing');
@@ -482,16 +507,38 @@ el<HTMLSelectElement>('svg-style').onchange=()=>{
   sync();rebuild();recordEdit();
 };
 function deleteSelection(){
-  if(!current())return;
-  project.tubes=project.tubes.filter(t=>!matchesSelection(t));
+  if(mode==='multi'){
+    if(!multiIds.size)return;
+    project.tubes=project.tubes.filter(t=>!multiIds.has(selectionId(t)));
+    multiIds.clear();
+  }else{
+    if(!current())return;
+    project.tubes=project.tubes.filter(t=>!matchesSelection(t));
+  }
   selected=null;
   el('object-menu').hidePopover();
   sync();rebuild();recordEdit();
 }
 el('delete').onclick=deleteSelection;
+el('make-group').onclick=()=>{
+  if(multiIds.size<2)return;
+  multiChanged();
+  const id=crypto.randomUUID();
+  for(const t of project.tubes)if(multiIds.has(selectionId(t)))t.groups=[...(t.groups??[]),id];
+  selected=id;setMode('select');rebuild();recordEdit();
+};
+el('ungroup').onclick=()=>{
+  const members=selectedTubes();
+  if(!members[0]?.groups?.length)return;
+  for(const t of members){t.groups!.pop();if(!t.groups!.length)delete t.groups}
+  selected=null;setMode('multi');
+  for(const t of members)multiIds.add(selectionId(t));
+  sync();rebuild();recordEdit();
+};
 el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)return;
- const groupId=members[0].groupId?crypto.randomUUID():undefined;
- const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId,...offsetGeometry(t,.15,-.15)}));
+ const ids=new Map<string,string>();
+ const copyId=(id:string)=>{if(!ids.has(id))ids.set(id,crypto.randomUUID());return ids.get(id)!};
+ const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId:t.groupId && copyId(t.groupId),groups:t.groups?.map(copyId),...offsetGeometry(t,.15,-.15)}));
  project.tubes.push(...copies);selected=selectionId(copies[0]);sync();rebuild();recordEdit()};
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
@@ -500,7 +547,7 @@ document.addEventListener('keydown',event=>{
   const target=event.target;
   if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color])')))return;
   if(!event.metaKey && !event.ctrlKey){
-    if((event.key==='Delete' || event.key==='Backspace') && !event.shiftKey && !textDialog.open && current()){
+    if((event.key==='Delete' || event.key==='Backspace') && !event.shiftKey && !textDialog.open && (current() || multiIds.size)){
       if(target instanceof Element && target.closest('input,select,textarea'))return;
       event.preventDefault();
       if(!event.repeat)deleteSelection();
@@ -527,6 +574,7 @@ function cast(e:PointerEvent){const b=c.getBoundingClientRect();ray.setFromCamer
 function point(e:PointerEvent,z=0){plane.constant=-z;return cast(e).ray.intersectPlane(plane,new THREE.Vector3())}
 const draftSurface=document.querySelector<SVGSVGElement>('#draft')!;
 for(const surface of [c,draftSurface]){
+  let cancelMulti:()=>void;
   bindZoom(surface,{
     distance:cameraDistance,setDistance:setCameraDistance,
     nativeOrbit:()=>surface===c && mode==='orbit',placingText:()=>mode==='text',
@@ -535,17 +583,32 @@ for(const surface of [c,draftSurface]){
       const p=point(e);if(p)beginText([p.x,p.y]);
     },
     rollback:()=>{
-      const saved=structuredClone(project),selection=selected,historySelection=edits[cursor]?.selection;
+      const saved=structuredClone(project),selection=selected,ids=[...multiIds],historyMulti=edits[cursor]?.multi,historySelection=edits[cursor]?.selection;
       return ()=>{
-        active=null;start=null;originals=[];draft.cancel();
+        cancelMulti();active=null;start=null;originals=[];draft.cancel();
+        multiIds.clear();for(const id of ids)multiIds.add(id);
         project=saved;selected=selection;
-        if(edits[cursor])edits[cursor].selection=historySelection??null;
+        if(edits[cursor]){edits[cursor].selection=historySelection??null;edits[cursor].multi=historyMulti}
         c.style.cursor='';sync();rebuild();
       };
     }
   });
+  cancelMulti=bindMultiSelect(surface,{
+    mode:()=>mode,enter:()=>setMode('multi'),ids:multiIds,tubes:()=>project.tubes,
+    hit:e=>{
+      if(surface===c)return cast(e).intersectObjects(group.children)[0]?.object.userData.id;
+      const id=draftHit(draftSurface,e,project.tubes).dataset.tube;
+      const t=project.tubes.find(t=>t.id===id);
+      return t && selectionId(t);
+    },
+    point:(e,depth)=>{
+      if(surface===draftSurface)return draft.point(e);
+      const p=point(e,depth);return p?[p.x,p.y]:null;
+    },
+    selectionChanged:multiChanged,moved:rebuild,commit:recordEdit
+  });
 }
-c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active={...tube('Freehand tube',[[p.x,p.y],[p.x+.001,p.y]]),...brush};project.tubes.push(active);selected=active.id;rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;edits[cursor].selection=selected;active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,geometry:{points:tube.points,holes:tube.holes}}))}sync()}});
+c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active={...tube('Freehand tube',[[p.x,p.y],[p.x+.001,p.y]]),...brush};project.tubes.push(active);selected=active.id;rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;rememberSingle(selected);active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,geometry:{points:tube.points,holes:tube.holes}}))}sync()}});
 c.addEventListener('pointermove',e=>{if(!active){if(mode==='select')c.style.cursor=cast(e).intersectObjects(group.children).length?'grab':'';return}if(mode==='select')c.style.cursor='grabbing';const p=point(e,active.depth);if(!p)return;if(mode==='draw'){const last=active.points.at(-1)!;if(Math.hypot(p.x-last[0],p.y-last[1])<.025)return;if(active.points.length===2 && Math.hypot(last[0]-active.points[0][0],last[1]-active.points[0][1])<.002)active.points.pop();active.points.push([p.x,p.y])}else if(start){const dx=p.x-start.x,dy=p.y-start.y;for(const {tube,geometry} of originals)Object.assign(tube,offsetGeometry(geometry,dx,dy))}rebuild()});
 const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active)recordEdit();active=null;start=null;originals=[];sync()};c.addEventListener('pointerup',finish);c.addEventListener('pointercancel',finish)}
 function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}

@@ -22,9 +22,10 @@ export const workspace=`
 </div>
 <div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="reset-view" title="Restore front view and starting zoom">Reset view</button></div>
 <div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">Orbit</button><button id="power">Power</button></div>
-<nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">SVG</button></nav>
+<nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="multi" aria-label="Multi-select" title="Select multiple items">Multi</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">SVG</button></nav>
+<div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" class="solid">Group</button></div>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
-<button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
+<button id="ungroup" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
 <section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
