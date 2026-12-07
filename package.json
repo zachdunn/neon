@@ -6,7 +6,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
+    "lint:fix": "oxlint --fix src",
+    "format": "oxfmt src",
+    "format:check": "oxfmt --check src",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build"
   },
   "dependencies": {
     "three": "^0.180.0"
@@ -14,6 +19,9 @@
   "devDependencies": {
     "@types/three": "^0.180.0",
     "typescript": "^5.9.0",
-    "vite": "^7.0.0"
-  }
+    "vite": "^7.0.0",
+    "oxlint": "^1.0.0",
+    "oxfmt": "^0.50.0"
+  },
+  "packageManager": "pnpm@10.28.2"
 }
