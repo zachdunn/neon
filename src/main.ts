@@ -8,6 +8,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {presets,tube,type Project,type Point,type Tube} from './model';
 import {tubePath} from './tube-path';
+import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
 import {workspace} from './workspace';
 import {bindZoom} from './zoom';
@@ -249,8 +250,8 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  wallMesh.position.z=-num('gap');
  if(project.wall!=='floating'){
    const wall=wallMaterials[project.wall];
-   wallMesh.material=wall;
-   wall.lightMapIntensity=powered?num('spill'):0;
+   wallMesh.material=wall.faces;
+   wall.front.lightMapIntensity=powered?num('spill'):0;
    wallLight.update(renderer,paths,num('gap'));
    renderer.shadowMap.needsUpdate=true;
  }
@@ -276,10 +277,10 @@ function makeWall(surface:'brick'|'concrete'){
    normalScale:new THREE.Vector2(.8,.8),lightMap:wallLight.texture
  });
 }
-const wallMaterials={brick:makeWall('brick'),concrete:makeWall('concrete')};
+const wallMaterials={brick:wallFaces(makeWall('brick')),concrete:wallFaces(makeWall('concrete'))};
 function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;scene=new THREE.Scene();scene.background=new THREE.Color('#09090f');camera=new THREE.PerspectiveCamera(40,1,.01,100);camera.position.set(0,0,5.8);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=2;controls.maxDistance=30;studio=new THREE.HemisphereLight('#cbd8ff','#302030',.22);key=new THREE.DirectionalLight('#e5ecff',.44);key.position.set(-3,4,5);fill=new THREE.DirectionalLight('#d6c6ff',.22);fill.position.set(4,-1,2);scene.add(studio,key,fill);const pmrem=new THREE.PMREMGenerator(renderer);const room=new RoomEnvironment();
  const strip=new THREE.Mesh(new THREE.BoxGeometry(.22,5,.12),new THREE.MeshBasicMaterial({color:new THREE.Color(8,8,8)}));
- strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(new THREE.PlaneGeometry(6,4,240,160),wallMaterials.brick);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
+ strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
 function sync(){
  if(shaping)draft.render();
  el('object-bar').hidden=!selected && mode!=='draw';
