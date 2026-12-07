@@ -508,6 +508,7 @@ function startFresh(){
   Object.assign(brush,defaultBrush);
   for(const id of sceneControls)input(id).value=input(id).defaultValue;
   el('status').textContent='';
+  history.replaceState(history.state,'',presetUrl('blank'));
   open(blankProject());
 }
 el('new-sign').onclick=()=>{
@@ -521,11 +522,67 @@ el('new-sign').onclick=()=>{
   }else startFresh();
 };
 newDialog.onclose=()=>{if(newDialog.returnValue==='clear')startFresh()};
-for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');if(p.wall==='plants'){
-  svg.style.backgroundImage='linear-gradient(#07120b77,#07120b77),url("'+materialUrl('plants')+'")';
-  svg.style.backgroundSize='cover';
-}for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width',String(2*t.radius));path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
-el('back').onclick=()=>{document.body.classList.remove('editing');el('title').textContent='Gallery';el('home').hidden=false;el('editor').hidden=true;el('back').hidden=true};
+function presetUrl(slug?:string){
+  const url=new URL(location.href);
+  if(slug)url.searchParams.set('preset',slug);
+  else url.searchParams.delete('preset');
+  return url;
+}
+
+function showGallery(){
+  document.body.classList.remove('editing');
+  el('title').textContent='Gallery';
+  el('home').hidden=false;
+  el('editor').hidden=true;
+  el('back').hidden=true;
+}
+
+function openFromUrl(){
+  const slug=new URL(location.href).searchParams.get('preset');
+  const preset=presets.find(item=>item.slug===slug);
+  if(preset)open(preset.create());
+  else showGallery();
+}
+
+for(const preset of presets){
+  const project=preset.create();
+  const card=document.createElement('a');
+  card.href=presetUrl(preset.slug).href;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');
+  svg.setAttribute('aria-hidden','true');
+  if(project.wall==='plants'){
+    svg.style.backgroundImage='linear-gradient(#07120b77,#07120b77),url("'+materialUrl('plants')+'")';
+    svg.style.backgroundSize='cover';
+  }
+  for(const t of project.tubes){
+    const path=document.createElementNS(svg.namespaceURI,'polyline');
+    path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke',t.color);
+    path.setAttribute('stroke-width',String(2*t.radius));
+    path.setAttribute('stroke-linecap','round');
+    path.setAttribute('stroke-linejoin','round');
+    svg.append(path);
+  }
+  const title=document.createElement('strong');
+  title.textContent=preset.name;
+  const desc=document.createElement('small');
+  desc.textContent=preset.description;
+  card.append(svg,title,desc);
+  card.onclick=event=>{
+    if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();
+    history.pushState(null,'',card.href);
+    open(preset.create());
+  };
+  el('gallery').append(card);
+}
+el('back').onclick=()=>{
+  if(location.href!==presetUrl().href)history.pushState(null,'',presetUrl());
+  showGallery();
+};
+window.addEventListener('popstate',openFromUrl);
 function activateOrbit(){
   if(shaping)setView(false);
   setMode('orbit');
@@ -837,3 +894,5 @@ el('png').onclick=()=>{
 };
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');
 el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),'neon.glb')},e=>{el('status').textContent=String(e)},{binary:true})};
+
+openFromUrl();

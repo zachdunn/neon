@@ -24,10 +24,10 @@ function liveLaughLove():Project {
   return {name:'Live laugh love',wall:'plants',tubes};
 }
 
-export const presets:{name:string;description:string;create:()=>Project}[]=[
-{name:'Electric Love',description:'Floating pink glass',create:()=>({name:'Electric Love',wall:'floating',tubes:[tube('Heart',heart)]})},
-{name:'High Voltage',description:'Gold and violet on concrete',create:()=>({name:'High Voltage',wall:'concrete',tubes:[{...tube('Bolt',[[.2,1],[-.7,-.1],[-.1,-.1],[-.3,-1],[.8,.2],[.15,.2],[.2,1]],'#ffd85a'),bend:'rounded'},tube('Frame',ring(1.3,1.2),'#9670ff')]})},
-{name:'Cosmic Diner',description:'Two-color orbital glass',create:()=>({name:'Cosmic Diner',wall:'brick',tubes:[tube('Planet',ring(.7,.7),'#42dcff'),tube('Orbit',ring(1.4,.25).map(([x,y])=>[x*.94-y*.34,x*.34+y*.94]),'#ff58ad')]})},
-{name:'Live laugh love',description:'Evening Script on a plant wall',create:liveLaughLove},
-{name:'Blank canvas',description:'Start from scratch',create:blankProject}
+export const presets:{slug:string;name:string;description:string;create:()=>Project}[]=[
+{slug:'electric-love',name:'Electric Love',description:'Floating pink glass',create:()=>({name:'Electric Love',wall:'floating',tubes:[tube('Heart',heart)]})},
+{slug:'high-voltage',name:'High Voltage',description:'Gold and violet on concrete',create:()=>({name:'High Voltage',wall:'concrete',tubes:[{...tube('Bolt',[[.2,1],[-.7,-.1],[-.1,-.1],[-.3,-1],[.8,.2],[.15,.2],[.2,1]],'#ffd85a'),bend:'rounded'},tube('Frame',ring(1.3,1.2),'#9670ff')]})},
+{slug:'cosmic-diner',name:'Cosmic Diner',description:'Two-color orbital glass',create:()=>({name:'Cosmic Diner',wall:'brick',tubes:[tube('Planet',ring(.7,.7),'#42dcff'),tube('Orbit',ring(1.4,.25).map(([x,y])=>[x*.94-y*.34,x*.34+y*.94]),'#ff58ad')]})},
+{slug:'live-laugh-love',name:'Live laugh love',description:'Evening Script on a plant wall',create:liveLaughLove},
+{slug:'blank',name:'Blank canvas',description:'Start from scratch',create:blankProject}
 ];

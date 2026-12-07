@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="11" fill="#151218"/>
+  <defs><path id="tube" d="M7 31C12 31 16 12 21 12C27 12 17 35 24 35C30 35 31 16 36 16C40 16 36 25 41 25"/></defs>
+  <g fill="none" stroke-linecap="round">
+    <use href="#tube" stroke="#ea3189" stroke-width="9" opacity=".3"/>
+    <use href="#tube" stroke="#ff65ad" stroke-width="5"/>
+    <use href="#tube" stroke="#fff0f8" stroke-width="2.2"/>
+  </g>
+</svg>
