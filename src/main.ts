@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type {WebGPURenderer} from 'three/webgpu';
+import {readPreferences,writePreferences,pixelRatio,type RendererPreference,type Quality} from './render-preferences';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -21,8 +23,15 @@ const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById
 const input=(id:string)=>el<HTMLInputElement>(id);
 const num=(id:string)=>Number(input(id).value);
 let project:Project=presets[0].create(),selected:string|null=null,mode='orbit',powered=true;
-let renderer:THREE.WebGLRenderer,composer:EffectComposer,bloom:UnrealBloomPass,scene:THREE.Scene,camera:THREE.PerspectiveCamera,controls:OrbitControls,group:THREE.Group,lights:THREE.Group,wallMesh:THREE.Mesh;
+let renderer:THREE.WebGLRenderer|WebGPURenderer,composer:{render:()=>void;setSize:(w:number,h:number)=>void},bloom:UnrealBloomPass,scene:THREE.Scene,camera:THREE.PerspectiveCamera,controls:OrbitControls,group:THREE.Group,lights:THREE.Group,wallMesh:THREE.Mesh;
 let observer:ResizeObserver;
+const preferences=readPreferences();
+let gpu:WebGPURenderer|undefined,gpuPost:ReturnType<typeof import('./gpu-renderer').gpuPipeline>|undefined,gpuWall:import('./wall-light-gpu').GPUWallLight|undefined;
+let initializing:Promise<void>|undefined;
+const rendererSelect=el<HTMLSelectElement>('renderer-preference'),qualitySelect=el<HTMLSelectElement>('render-quality');
+rendererSelect.value=preferences.renderer;qualitySelect.value=preferences.quality;
+rendererSelect.onchange=()=>{preferences.renderer=rendererSelect.value as RendererPreference;writePreferences(preferences);el('renderer-status').textContent='Preference saved. Reopen the page to switch renderer.'};
+qualitySelect.onchange=()=>{preferences.quality=qualitySelect.value as Quality;writePreferences(preferences);if(renderer){renderer.setPixelRatio(pixelRatio(preferences.quality));const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height)}}};
 let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.DirectionalLight;
 let mounts:THREE.Group;
 const lightPool:THREE.PointLight[]=[];
@@ -211,7 +220,7 @@ function positionSelection(){
 }
 function configureWallShadows(){
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type=gpu?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   key.castShadow=true;
   const size=matchMedia('(pointer: coarse)').matches?512:1024;
@@ -269,10 +278,10 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    const wall=wallMaterials[project.wall];
    wallMesh.material=wall.faces;
    wall.front.lightMapIntensity=powered?num('spill'):0;
-   wallLight.update(renderer,paths,num('gap'));
+   if(gpu && gpuWall)gpuWall.update(gpu,paths,num('gap'));else wallLight.update(renderer as THREE.WebGLRenderer,paths,num('gap'));
    renderer.shadowMap.needsUpdate=true;
  }
- bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
+ if(gpuPost)gpuPost.setBloom(num('bloom'));else bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
 function makeWall(surface:'brick'|'concrete'){
@@ -295,9 +304,18 @@ function makeWall(surface:'brick'|'concrete'){
  });
 }
 const wallMaterials={brick:wallFaces(makeWall('brick')),concrete:wallFaces(makeWall('concrete'))};
-function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;scene=new THREE.Scene();scene.background=new THREE.Color('#09090f');camera=new THREE.PerspectiveCamera(40,1,.01,100);camera.position.set(0,0,5.8);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};controls.minDistance=2;controls.maxDistance=30;studio=new THREE.HemisphereLight('#cbd8ff','#302030',.22);key=new THREE.DirectionalLight('#e5ecff',.44);key.position.set(-3,4,5);fill=new THREE.DirectionalLight('#d6c6ff',.22);fill.position.set(4,-1,2);scene.add(studio,key,fill);const pmrem=new THREE.PMREMGenerator(renderer);const room=new RoomEnvironment();
+async function init(){
+ let gpuModule:typeof import('./gpu-renderer')|undefined;
+ if(preferences.renderer!=='webgl' && 'gpu' in navigator){
+   try{gpuModule=await import('./gpu-renderer');gpu=await gpuModule.createGPU();const {GPUWallLight}=await import('./wall-light-gpu');gpuWall=new GPUWallLight();}
+   catch(error){console.warn('WebGPU initialization failed; using WebGL',error);gpu?.dispose();gpu=undefined;gpuWall=undefined}
+ }
+ renderer=gpu??new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+ el('renderer-status').textContent=gpu?'Active: WebGPU':preferences.renderer==='webgl'?'Active: WebGL 2':'Active: WebGL 2 (WebGPU unavailable)';
+ if(gpuWall){for(const wall of Object.values(wallMaterials)){wall.front.lightMap=gpuWall.texture;wall.front.needsUpdate=true}}
+ renderer.setPixelRatio(pixelRatio(preferences.quality));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;scene=new THREE.Scene();scene.background=new THREE.Color('#09090f');camera=new THREE.PerspectiveCamera(40,1,.01,100);camera.position.set(0,0,5.8);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};controls.minDistance=2;controls.maxDistance=30;studio=new THREE.HemisphereLight('#cbd8ff','#302030',.22);key=new THREE.DirectionalLight('#e5ecff',.44);key.position.set(-3,4,5);fill=new THREE.DirectionalLight('#d6c6ff',.22);fill.position.set(4,-1,2);scene.add(studio,key,fill);if(gpu && gpuModule){scene.environment=gpuModule.gpuEnvironment(gpu)}else{const pmrem=new THREE.PMREMGenerator(renderer as THREE.WebGLRenderer);const room=new RoomEnvironment();
  const strip=new THREE.Mesh(new THREE.BoxGeometry(.22,5,.12),new THREE.MeshBasicMaterial({color:new THREE.Color(8,8,8)}));
- strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
+ strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();}group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);if(gpu && gpuModule){gpuPost=gpuModule.gpuPipeline(gpu,scene,camera);composer=gpuPost}else{const pipeline=new EffectComposer(renderer as THREE.WebGLRenderer);pipeline.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);pipeline.addPass(bloom);pipeline.addPass(new OutputPass());composer=pipeline}observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
 function sync(){
  if(shaping)draft.render();
  el('object-bar').hidden=!selected && mode!=='draw';
@@ -327,7 +345,7 @@ function resetView(){
   controls.update();
   matchDraftFraming();
 }
-function open(p:Project){project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!renderer)init();resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
+async function open(p:Project){project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!initializing)initializing=init();await initializing;resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
 for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width','.045');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
 el('back').onclick=()=>{document.body.classList.remove('editing');el('title').textContent='Gallery';el('home').hidden=false;el('editor').hidden=true;el('back').hidden=true};
 for(const k of ['select','draw','orbit'])el(k).onclick=()=>setMode(k);el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
