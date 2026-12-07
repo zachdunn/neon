@@ -1,8 +1,15 @@
-const range=(label:string,id:string,min:number,max:number,step:number,value:number)=>`
+const range = (
+  label: string,
+  id: string,
+  min: number,
+  max: number,
+  step: number,
+  value: number,
+) => `
   <label class="range"><span>${label}</span><output for="${id}">${value}</output>
   <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 
-export const workspace=`
+export const workspace = `
 <header><div class="identity"><h1>Neon</h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>↶</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>↷</button>
@@ -27,14 +34,14 @@ export const workspace=`
 <button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
 <section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
-${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
+${range("Wall gap", "gap", 0.12, 0.7, 0.02, 0.22)}${range("Bloom", "bloom", 0, 2, 0.05, 0.65)}${range("Room light", "room", 0, 1, 0.02, 0.22)}${range("Exposure", "exposure", 0.4, 2, 0.05, 1)}${range("Light spill", "spill", 0, 2, 0.05, 1)}
 <details><summary>Advanced rendering</summary>
 <label>Renderer<select id="renderer-preference"><option value="auto">Automatic</option><option value="webgpu">WebGPU</option><option value="webgl">WebGL 2</option></select></label>
 <label>Quality<select id="render-quality"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High fidelity</option></select></label>
 <small id="renderer-status" role="status">Initializing renderer</small></details>
 <h3>Objects</h3><div class="layers" id="layers"></div></section>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
-<section class="popover object" id="object-menu" popover><h2>Tube</h2>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
+<section class="popover object" id="object-menu" popover><h2>Tube</h2>${range("Radius", "diam", 0.008, 0.07, 0.002, 0.025)}${range("Brightness", "emit", 0, 5, 0.1, 2)}${range("Depth", "depth", -0.05, 0.5, 0.01, 0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <div><button id="duplicate">Duplicate</button><button id="delete">Delete</button></div></section>
 <dialog id="text-dialog"><form id="text-form"><label>Sign text<input id="sign-text" maxlength="32" required autocomplete="off"></label><small id="text-error" role="status"></small><div><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit">Add text</button></div></form></dialog></section></main>`;
