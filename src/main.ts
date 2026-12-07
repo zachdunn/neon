@@ -6,7 +6,7 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {presets,tube,type Project,type Point,type Tube} from './model';
+import {displayTubes,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
 import {bracketPositions} from './bracket-placement';
 import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
@@ -29,8 +29,14 @@ const lightPool:THREE.PointLight[]=[];
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const brush={color:'#ff58ad',radius:.025,emission:2,depth:0,smoothing:.10};
 const selectionId=(t:Tube)=>t.groupId??t.id;
-const current=()=>project.tubes.find(t=>selectionId(t)===selected);
-const selectedTubes=()=>project.tubes.filter(t=>selectionId(t)===selected);
+// A Shape canvas hit identifies an SVG part. Layers and Light select a group.
+const matchesSelection=(t:Tube)=>t.id===selected || selectionId(t)===selected;
+const current=()=>project.tubes.find(matchesSelection);
+const selectedGroupId=()=>current()?.groupId ?? selected;
+function selectedTubes(){
+  const id=selectedGroupId();
+  return project.tubes.filter(t=>selectionId(t)===id);
+}
 const sceneControls=['gap','spill','bloom','room','exposure'] as const;
 let shaping=localStorage.getItem('neon-view')==='shape';
 let textAnchor:Point=[0,0];
@@ -127,6 +133,7 @@ function updateCompass(){
   }
 }
 function setView(shape:boolean){
+  if(!shape)selected=selectedGroupId();
   shaping=shape;matchDraftFraming();
   localStorage.setItem('neon-view',shape?'shape':'light');
   el('viewport').classList.toggle('shape',shape);
@@ -170,6 +177,7 @@ function stepHistory(direction:number){
   const {state,selection}=edits[cursor];
   project=structuredClone(state.project);
   selected=selection;
+  if(!shaping)selected=selectedGroupId();
   Object.assign(brush,state.brush);
   powered=state.powered;
   el('power').setAttribute('aria-pressed',String(powered));
@@ -222,25 +230,48 @@ function configureWallShadows(){
   wallMesh.receiveShadow=true;
 }
 function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dispose(mounts);for(const light of lightPool)light.intensity=0;
- const paths=project.tubes.filter(t=>t.points.length>1).map(tubePath);
+ const paths=project.tubes.filter(t=>t.points.length>1).flatMap(displayTubes).map(tubePath);
  for(const {t,c:path,closed,segments} of paths){
- const shell=new THREE.MeshPhysicalMaterial({
-   color:new THREE.Color('white').lerp(new THREE.Color(t.color),.16),
-   transmission:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
- });
- const addTube=(radius:number,material:THREE.Material,castsShadow:boolean)=>{
-   const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,segments,radius,24,closed),material);
-   mesh.userData.id=selectionId(t);mesh.castShadow=castsShadow;group.add(mesh);
-   if(closed)return;
-   for(const u of [0,1]){
-     const cap=new THREE.Mesh(new THREE.SphereGeometry(radius,16,10),material);
-     cap.position.copy(path.getPoint(u));cap.userData.id=selectionId(t);cap.castShadow=castsShadow;group.add(cap);
+ // Set a common peak emission for SVG paints. The lower bound preserves
+ // the darkness of near-black inks instead of amplifying them to full power.
+ const ink=new THREE.Color(t.color);
+ const svgGain=.60/Math.max(.35,ink.r,ink.g,ink.b);
+ if(t.holes){
+   const vertices=(ring:Point[])=>ring.map(([x,y])=>new THREE.Vector2(x,y));
+   const shape=new THREE.Shape(vertices(t.points));
+   shape.holes=t.holes.map(hole=>new THREE.Path(vertices(hole)));
+   const geometry=new THREE.ExtrudeGeometry(shape,{depth:t.radius*1.5,bevelEnabled:false});
+   const emission=powered?t.emission*svgGain:0;
+   const face=new THREE.MeshStandardMaterial({
+     color:ink.clone().multiplyScalar(1/(1+emission)),emissive:ink,
+     emissiveIntensity:emission,roughness:.55
+   });
+   const edge=face.clone();
+   edge.emissiveIntensity*=.35;
+   const mesh=new THREE.Mesh(geometry,[face,edge]);
+   mesh.position.z=t.depth-t.radius;
+   mesh.userData.id=selectionId(t);
+   mesh.castShadow=true;
+   group.add(mesh);
+ }else{
+   const shell=new THREE.MeshPhysicalMaterial({
+     color:new THREE.Color('white').lerp(new THREE.Color(t.color),.16),
+     transmission:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
+   });
+   const addTube=(radius:number,material:THREE.Material,castsShadow:boolean)=>{
+     const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,segments,radius,24,closed),material);
+     mesh.userData.id=selectionId(t);mesh.castShadow=castsShadow;group.add(mesh);
+     if(closed)return;
+     for(const u of [0,1]){
+       const cap=new THREE.Mesh(new THREE.SphereGeometry(radius,16,10),material);
+       cap.position.copy(path.getPoint(u));cap.userData.id=selectionId(t);cap.castShadow=castsShadow;group.add(cap);
+     }
+   };
+   addTube(t.radius,shell,true);
+   if(powered && t.emission>0){
+     const core=new THREE.MeshStandardMaterial({color:t.color,emissive:t.color,emissiveIntensity:t.emission*(t.svgStyle?svgGain:1.3)});
+     addTube(t.radius*.74,core,false);
    }
- };
- addTube(t.radius,shell,true);
- if(powered && t.emission>0){
-   const core=new THREE.MeshStandardMaterial({color:t.color,emissive:t.color,emissiveIntensity:t.emission*1.3});
-   addTube(t.radius*.74,core,false);
  }
  if(project.wall!=='floating' && project.showMounts!==false){
    const back=-num('gap');
@@ -297,22 +328,34 @@ function makeWall(surface:'brick'|'concrete'){
 const wallMaterials={brick:wallFaces(makeWall('brick')),concrete:wallFaces(makeWall('concrete'))};
 function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;scene=new THREE.Scene();scene.background=new THREE.Color('#09090f');camera=new THREE.PerspectiveCamera(40,1,.01,100);camera.position.set(0,0,5.8);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};controls.minDistance=2;controls.maxDistance=30;studio=new THREE.HemisphereLight('#cbd8ff','#302030',.22);key=new THREE.DirectionalLight('#e5ecff',.44);key.position.set(-3,4,5);fill=new THREE.DirectionalLight('#d6c6ff',.22);fill.position.set(4,-1,2);scene.add(studio,key,fill);const pmrem=new THREE.PMREMGenerator(renderer);const room=new RoomEnvironment();
  const strip=new THREE.Mesh(new THREE.BoxGeometry(.22,5,.12),new THREE.MeshBasicMaterial({color:new THREE.Color(8,8,8)}));
- strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
+ strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);// Let a saturated channel contribute to bloom even when its luminance is low.
+ // The soft knee avoids abrupt transitions as the brightness slider moves.
+ bloom.materialHighPassFilter.fragmentShader=bloom.materialHighPassFilter.fragmentShader.replace(
+   'luminance( texel.xyz )','max(luminance(texel.rgb), 0.9 * max(texel.r, max(texel.g, texel.b)))'
+ );
+ bloom.materialHighPassFilter.uniforms.smoothWidth.value=.24;
+ composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
 function sync(){
  if(shaping)draft.render();
  el('object-bar').hidden=!selected && mode!=='draw';
  if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
  refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();el('selection').textContent=t?t.name:'Brush';const v=t||brush;
  el('smoothing-label').hidden=!!t && t.smoothing===undefined && t.name!=='Freehand tube';
+ const svgFace=selectedTubes().find(member=>member.holes);
+ el('svg-style-row').hidden=!svgFace;
+ el<HTMLSelectElement>('svg-style').value=svgFace?.svgStyle ?? 'solid';
+ el('object-title').textContent=svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
  input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);el<HTMLSelectElement>('wall').value=project.wall;el('layers').replaceChildren();
+ const groupId=selectedGroupId();
+ el('delete').textContent=selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
  const listed=new Set<string>();
  for(const t of project.tubes){
    const id=selectionId(t);
    if(listed.has(id))continue;
    listed.add(id);
-   const b=document.createElement('button');b.textContent='∿ '+t.name;b.style.color=t.color;b.setAttribute('aria-pressed',String(id===selected));b.onclick=()=>{selected=id;edits[cursor].selection=selected;setMode('select');sync()};el('layers').append(b)}el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()}
+   const b=document.createElement('button');b.textContent='∿ '+t.name;b.style.color=t.color;b.setAttribute('aria-pressed',String(id===groupId));b.onclick=()=>{selected=id;edits[cursor].selection=selected;setMode('select');sync()};el('layers').append(b)}el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()}
 function setMode(m:string){mode=m;el('viewport').dataset.mode=m;if(renderer)renderer.domElement.style.cursor='';refreshSelection();if(controls)controls.enabled=m==='orbit';el('text-tool').setAttribute('aria-pressed',String(m==='text'));el('status').textContent=m==='text'?'Click to place text':'';for(const k of ['select','draw','orbit'])el(k).setAttribute('aria-pressed',String(k===m));if(m==='draw'){selected=null;aim(new THREE.Vector3(0,0,1))}sync()}
 function resetView(){
   // Finish any damped orbit movement before restoring the starting frame.
@@ -344,6 +387,77 @@ el<HTMLSelectElement>('wall').onchange=()=>{project.wall=el<HTMLSelectElement>('
 for(const id of sceneControls){input(id).oninput=rebuild;input(id).onchange=recordEdit}
 input('show-mounts').onchange=()=>{project.showMounts=input('show-mounts').checked;rebuild();recordEdit()};
 const textDialog=el<HTMLDialogElement>('text-dialog');
+const svgFile = input('svg-file');
+const pickSvg = () => svgFile.click();
+el('import-svg').onclick = pickSvg;
+el('gallery-svg').onclick = pickSvg;
+const looksLikeSvg = (text:string) => /^\s*(?:<\?xml\b|<!DOCTYPE\s+svg\b|<!--|<svg[\s>])/i.test(text);
+const svgFileType = (file:File) => file.type==='image/svg+xml' || /\.svg$/i.test(file.name);
+
+async function importSvg(source:File|string, anchor:Point = [0,0]){
+  const gallery = el('editor').hidden;
+  const original = project;
+  const status = el(gallery?'gallery-status':'status');
+  try {
+    if(source instanceof File && !svgFileType(source))throw new Error('Choose an SVG file with vector outlines.');
+    if(source instanceof File && source.size>256_000)throw new Error('This SVG is too detailed. Try a simpler outline.');
+    const name = source instanceof File ? source.name.replace(/\.svg$/i,'') || 'SVG outline' : 'SVG outline';
+    const {svgTubes} = await import('./svg-import');
+    const text = typeof source==='string'?source:await source.text();
+    if(original!==project || el('editor').hidden!==gallery)return;
+    const tubes = svgTubes(text,name,anchor,brush);
+    const firstSign=gallery || !project.tubes.length;
+    if(gallery)open({name,wall:'floating',tubes:[]});
+    project.tubes.push(...tubes);
+    const orbit=firstSign && !shaping;
+    selected=orbit?null:selectionId(tubes[0]);
+    setMode(orbit?'orbit':'select');rebuild();recordEdit();
+    status.textContent='';
+  } catch(error) {
+    if(original===project && el('editor').hidden===gallery)status.textContent=error instanceof Error?error.message:'Could not read this SVG.';
+  }
+}
+svgFile.onchange=()=>{
+  if(svgFile.files?.[0])void importSvg(svgFile.files[0]);
+  svgFile.value='';
+};
+function svgSource(data:DataTransfer){
+  const file=Array.from(data.files).find(svgFileType);
+  if(file)return file;
+  const text=data.getData('image/svg+xml') || data.getData('text/plain');
+  return looksLikeSvg(text)?text:null;
+}
+document.addEventListener('paste',event=>{
+  if(!event.clipboardData || textDialog.open || (event.target instanceof HTMLElement &&
+    (event.target.isContentEditable || event.target.closest('textarea,input:not([type=range]):not([type=color])'))))return;
+  const source=svgSource(event.clipboardData);
+  if(source){event.preventDefault();void importSvg(source)}
+});
+app.addEventListener('dragover',event=>{
+  if(!textDialog.open && event.dataTransfer?.types.some(type=>['Files','image/svg+xml','text/plain'].includes(type)))event.preventDefault();
+});
+app.addEventListener('drop',event=>{
+  if(!event.dataTransfer || textDialog.open)return;
+  const source=svgSource(event.dataTransfer) ?? event.dataTransfer.files[0];
+  if(!source)return;
+  event.preventDefault();
+  let anchor:Point=[0,0];
+  const stage=el('viewport');
+  if(!el('editor').hidden && stage.contains(event.target as Node)){
+    const b=stage.getBoundingClientRect();
+    if(shaping){
+      const svg=document.querySelector<SVGSVGElement>('#draft')!;
+      const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+      anchor=[p.x,-p.y];
+    }else if(camera){
+      const ray=new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((event.clientX-b.left)/b.width*2-1,1-(event.clientY-b.top)/b.height*2),camera);
+      const point=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-brush.depth),new THREE.Vector3());
+      if(point && Math.abs(point.x)<3 && Math.abs(point.y)<2)anchor=[point.x,point.y];
+    }
+  }
+  void importSvg(source,anchor);
+});
 el('text-tool').onclick=()=>setMode('text');
 el('cancel-text').onclick=()=>textDialog.close();
 el('text-form').onsubmit=async event=>{
@@ -361,18 +475,38 @@ el('text-form').onsubmit=async event=>{
     setMode('select');rebuild();sync();recordEdit();textDialog.close();
   }catch(error){el('text-error').textContent=error instanceof Error?error.message:'Could not load lettering.'}
 };
-el('delete').onclick=()=>{if(!current())return;project.tubes=project.tubes.filter(t=>selectionId(t)!==selected);selected=null;sync();rebuild();recordEdit()};
+el<HTMLSelectElement>('svg-style').onchange=()=>{
+  const style=el<HTMLSelectElement>('svg-style').value==='outline'?'outline':'solid';
+  for(const member of selectedTubes())if(member.holes)member.svgStyle=style;
+  if(style==='outline' && current()?.svgBorder)selected=selectedGroupId();
+  sync();rebuild();recordEdit();
+};
+function deleteSelection(){
+  if(!current())return;
+  project.tubes=project.tubes.filter(t=>!matchesSelection(t));
+  selected=null;
+  el('object-menu').hidePopover();
+  sync();rebuild();recordEdit();
+}
+el('delete').onclick=deleteSelection;
 el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)return;
  const groupId=members[0].groupId?crypto.randomUUID():undefined;
- const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId,points:t.points.map(([x,y])=>[x+.15,y-.15])}));
+ const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId,...offsetGeometry(t,.15,-.15)}));
  project.tubes.push(...copies);selected=selectionId(copies[0]);sync();rebuild();recordEdit()};
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
   if(el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
-  if(!event.metaKey && !event.ctrlKey)return;
   const target=event.target;
   if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color])')))return;
+  if(!event.metaKey && !event.ctrlKey){
+    if((event.key==='Delete' || event.key==='Backspace') && !event.shiftKey && !textDialog.open && current()){
+      if(target instanceof Element && target.closest('input,select,textarea'))return;
+      event.preventDefault();
+      if(!event.repeat)deleteSelection();
+    }
+    return;
+  }
   const key=event.key.toLowerCase();
   const redo=key==='z' && event.shiftKey || key==='y' && event.ctrlKey && !event.shiftKey;
   if(key!=='z' && !redo)return;
@@ -387,7 +521,7 @@ function setCameraDistance(distance:number){
 }
 el('zoom-in').onclick=()=>setCameraDistance(cameraDistance()/1.25);
 el('zoom-out').onclick=()=>setCameraDistance(cameraDistance()*1.25);
-function bindPointer(){const c=renderer.domElement,ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);let active:Tube|null=null;let start:THREE.Vector3|null=null;let originals:{tube:Tube,points:Point[]}[]=[];
+function bindPointer(){const c=renderer.domElement,ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),0);let active:Tube|null=null;let start:THREE.Vector3|null=null;let originals:{tube:Tube,geometry:Pick<Tube,'points'|'holes'>}[]=[];
 c.ondblclick=()=>{if(mode==='select' && current()?.smoothing!==undefined)setView(true)};
 function cast(e:PointerEvent){const b=c.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),camera);return ray}
 function point(e:PointerEvent,z=0){plane.constant=-z;return cast(e).ray.intersectPlane(plane,new THREE.Vector3())}
@@ -411,8 +545,8 @@ for(const surface of [c,draftSurface]){
     }
   });
 }
-c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active={...tube('Freehand tube',[[p.x,p.y],[p.x+.001,p.y]]),...brush};project.tubes.push(active);selected=active.id;rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;edits[cursor].selection=selected;active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,points:tube.points}))}sync()}});
-c.addEventListener('pointermove',e=>{if(!active){if(mode==='select')c.style.cursor=cast(e).intersectObjects(group.children).length?'grab':'';return}if(mode==='select')c.style.cursor='grabbing';const p=point(e,active.depth);if(!p)return;if(mode==='draw'){const last=active.points.at(-1)!;if(Math.hypot(p.x-last[0],p.y-last[1])<.025)return;if(active.points.length===2 && Math.hypot(last[0]-active.points[0][0],last[1]-active.points[0][1])<.002)active.points.pop();active.points.push([p.x,p.y])}else if(start){const dx=p.x-start.x,dy=p.y-start.y;for(const {tube,points} of originals)tube.points=points.map(([x,y])=>[x+dx,y+dy])}rebuild()});
+c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active={...tube('Freehand tube',[[p.x,p.y],[p.x+.001,p.y]]),...brush};project.tubes.push(active);selected=active.id;rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;edits[cursor].selection=selected;active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,geometry:{points:tube.points,holes:tube.holes}}))}sync()}});
+c.addEventListener('pointermove',e=>{if(!active){if(mode==='select')c.style.cursor=cast(e).intersectObjects(group.children).length?'grab':'';return}if(mode==='select')c.style.cursor='grabbing';const p=point(e,active.depth);if(!p)return;if(mode==='draw'){const last=active.points.at(-1)!;if(Math.hypot(p.x-last[0],p.y-last[1])<.025)return;if(active.points.length===2 && Math.hypot(last[0]-active.points[0][0],last[1]-active.points[0][1])<.002)active.points.pop();active.points.push([p.x,p.y])}else if(start){const dx=p.x-start.x,dy=p.y-start.y;for(const {tube,geometry} of originals)Object.assign(tube,offsetGeometry(geometry,dx,dy))}rebuild()});
 const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active)recordEdit();active=null;start=null;originals=[];sync()};c.addEventListener('pointerup',finish);c.addEventListener('pointercancel',finish)}
 function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 el('png').onclick=()=>{

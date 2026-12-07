@@ -7,7 +7,7 @@ export const workspace=`
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>↶</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>↷</button>
 <button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
-<main><section id="home"><h2>Choose a sign.</h2><div class="gallery" id="gallery"></div></section>
+<input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
 <div id="render"></div><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
 <div id="compass" role="group" aria-label="Camera orientation" title="Drag to orbit · Click an axis to snap">
@@ -22,7 +22,7 @@ export const workspace=`
 </div>
 <div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="reset-view" title="Restore front view and starting zoom">Reset view</button></div>
 <div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">Orbit</button><button id="power">Power</button></div>
-<nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button></nav>
+<nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">SVG</button></nav>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
 <section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
@@ -30,7 +30,7 @@ export const workspace=`
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
 <h3>Objects</h3><div class="layers" id="layers"></div></section>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
-<section class="popover object" id="object-menu" popover><h2>Tube</h2>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
+<section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <div><button id="duplicate">Duplicate</button><button id="delete">Delete</button></div></section>
 <dialog id="text-dialog"><form id="text-form"><label>Sign text<input id="sign-text" maxlength="32" required autocomplete="off"></label><small id="text-error" role="status"></small><div><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit">Add text</button></div></form></dialog></section></main>`;
