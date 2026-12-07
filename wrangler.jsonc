@@ -1,0 +1,19 @@
+{
+  "name": "neon-editor",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "zachdunn.com/neon",
+      "zone_name": "zachdunn.com"
+    },
+    {
+      "pattern": "zachdunn.com/neon/*",
+      "zone_name": "zachdunn.com"
+    }
+  ],
+  "assets": {
+    "directory": "./dist-worker",
+    "html_handling": "none"
+  }
+}

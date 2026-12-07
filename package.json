@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build --base=./",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:worker": "vite build --base=/neon/ --outDir dist-worker/neon && cp deploy/_redirects dist-worker/_redirects"
   },
   "dependencies": {
     "three": "^0.180.0"

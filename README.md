@@ -14,7 +14,9 @@ The first milestone uses Three.js, real tube geometry, distributed point lights,
 
 ## Production
 
-Cloudflare Pages builds `main` into `tube-works.pages.dev`. The `neon-editor`
-Worker in `deploy/worker.js` mounts that build at <https://zachdunn.com/neon>.
-Its zone routes are `zachdunn.com/neon` and `zachdunn.com/neon/*`.
-The relative Vite base lets the same build serve both URLs.
+Cloudflare Workers Builds watches `main` in `zachdunn/neon`. It runs
+`npm run build:worker` and deploys the static files in `dist-worker` to
+`neon-editor` using the root Wrangler configuration. The editor lives at
+<https://zachdunn.com/neon>. The two entry paths serve the same HTML.
+
+The existing Pages project uses `npm run build` for its root-mounted copy.
