@@ -1,11 +1,15 @@
+import editorIcons from './editor-icons.svg?raw';
+
+const icon=(name:string)=>`<svg class="editor-icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
+
 const range=(label:string,id:string,min:number,max:number,step:number,value:number)=>`
   <label class="range"><span>${label}</span><output for="${id}">${value}</output>
   <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 
-export const workspace=`
+export const workspace=`${editorIcons}
 <header><div class="identity"><h1>Neon</h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
-<div class="actions"><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>↶</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>↷</button>
+<div class="actions"><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
 <button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
 <input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
@@ -20,9 +24,9 @@ export const workspace=`
   <button id="axis-z" title="Front or back view" aria-label="Front or back view">Z</button>
   <button id="angled" title="Drag to orbit · Click for three-quarter view">Perspective</button>
 </div>
-<div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="reset-view" title="Restore front view and starting zoom">Reset view</button></div>
-<div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">Orbit</button><button id="power">Power</button></div>
-<nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="multi" aria-label="Multi-select" title="Select multiple items">Multi</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">SVG</button></nav>
+<div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom">${icon('maximize')}Reset view</button></div>
+<div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">${icon('globe')}Orbit</button><button id="power">${icon('power')}Power</button></div>
+<nav class="tools" aria-label="Creation tools"><button id="select" title="Select an item or drag a box around several · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" class="solid">Group</button></div>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button id="ungroup" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
@@ -33,5 +37,5 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
-<div><button id="duplicate">Duplicate</button><button id="delete">Delete</button></div></section>
+<div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
 <dialog id="text-dialog"><form id="text-form"><label>Sign text<input id="sign-text" maxlength="32" required autocomplete="off"></label><small id="text-error" role="status"></small><div><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit">Add text</button></div></form></dialog></section></main>`;

@@ -47,7 +47,7 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
     const frames=new Map<string,{left:number,right:number,top:number,bottom:number}>();
     for(const t of h.tubes()){
       const id=key(t);
-      if(!(h.mode()==='multi' && h.multi().has(id)) && !(t.groups?.length && h.mode()==='select' && h.selected()===id))continue;
+      if(h.mode()!=='select' || !(h.multi().has(id) || ((t.groups?.length || t.groupId) && h.selected()===id)))continue;
       const box=frames.get(id)??{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
       for(const [x,y] of t.points){
         box.left=Math.min(box.left,x-t.radius);box.right=Math.max(box.right,x+t.radius);
