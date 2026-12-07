@@ -524,8 +524,7 @@ el('new-sign').onclick=()=>{
 newDialog.onclose=()=>{if(newDialog.returnValue==='clear')startFresh()};
 function presetUrl(slug?:string){
   const url=new URL(location.href);
-  if(slug)url.searchParams.set('preset',slug);
-  else url.searchParams.delete('preset');
+  url.hash=slug || '';
   return url;
 }
 
@@ -538,7 +537,7 @@ function showGallery(){
 }
 
 function openFromUrl(){
-  const slug=new URL(location.href).searchParams.get('preset');
+  const slug=location.hash.slice(1);
   const preset=presets.find(item=>item.slug===slug);
   if(preset)open(preset.create());
   else showGallery();

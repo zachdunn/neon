@@ -2,7 +2,7 @@
 
 Design a neon sign in the browser. Draw a tube, set type in monoline script, or import an SVG. Switch between **Shape** to edit the paths and **Light** to orbit the sign and see how it lights the wall. Export a PNG, a GLB model, or the project as JSON.
 
-[Open the editor](https://zachdunn.com/neon) · [Try the plant-wall sign](https://zachdunn.com/neon?preset=live-laugh-love)
+[Open the editor](https://zachdunn.com/neon) · [Try the plant-wall sign](https://zachdunn.com/neon#live-laugh-love)
 
 ![Three lines of warm-white script on a leafy plant wall in the Light editor](docs/images/plant-wall.jpg)
 
