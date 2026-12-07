@@ -23,8 +23,6 @@ import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
 import {lettering,type LetterStyle} from './lettering';
 import './style.css';
-// Preserve bookmarks from the original permanent redirect to the slash URL.
-if(location.pathname==='/neon/')history.replaceState(history.state,'','/neon'+location.search+location.hash);
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=workspace;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;

@@ -1,1 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/neon-line.svg" type="image/svg+xml"><title>Neon</title></head><body><div id="app"></div><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/neon-line.svg" type="image/svg+xml">
+  <title>Neon</title>
+  <script>
+    // Normalize the address even when a deployment interrupts the module load.
+    if (location.pathname === '/neon/') {
+      history.replaceState(history.state, '', '/neon' + location.search + location.hash);
+    }
+    window.addEventListener('error', function (event) {
+      if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+        document.addEventListener('DOMContentLoaded', showRecovery, {once: true});
+        showRecovery();
+      }
+    }, true);
+    function showRecovery() {
+      const status = document.getElementById('startup-status');
+      if (status) status.textContent = 'The editor could not load. Reload to get the latest version.';
+    }
+  </script>
+</head>
+<body>
+  <div id="app"><main style="padding:2rem;font:16px/1.5 system-ui">
+    <p id="startup-status">Opening Neon…</p>
+    <button type="button" onclick="location.reload()">Reload editor</button>
+    <noscript>Enable JavaScript to use the editor.</noscript>
+  </main></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
