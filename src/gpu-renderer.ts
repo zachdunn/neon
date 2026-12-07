@@ -8,7 +8,7 @@ export async function createGPU(canvas?:HTMLCanvasElement){
   try {
     await renderer.init();
     // Do not silently label the renderer's internal WebGL backend as WebGPU.
-    if(!renderer.backend.isWebGPUBackend)throw new Error('Native WebGPU unavailable');
+    if(!('isWebGPUBackend' in renderer.backend && renderer.backend.isWebGPUBackend))throw new Error('Native WebGPU unavailable');
     return renderer;
   } catch(error){renderer.dispose();throw error}
 }
