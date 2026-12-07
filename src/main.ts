@@ -221,7 +221,7 @@ function positionSelection(){
 function configureWallShadows(){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=gpu?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate=false;
+  if(renderer instanceof THREE.WebGLRenderer)renderer.shadowMap.autoUpdate=false;
   key.castShadow=true;
   const size=matchMedia('(pointer: coarse)').matches?512:1024;
   key.shadow.mapSize.set(size,size);
@@ -272,14 +272,14 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  const total=paths.reduce((n,p)=>n+p.c.getLength(),0);
  if(powered&&total>0&&num('spill')>0){const budget=lightPool.length;for(let i=0;i<budget;i++){let d=(i+.5)*total/budget;for(const {t,c} of paths){const len=c.getLength();if(d<=len){const light=lightPool[i];light.color.set(t.color);light.intensity=t.emission*num('spill')*total/budget*.055*(t.radius/.025);light.position.copy(c.getPointAt(Math.min(1,d/len)));break}d-=len}}}
  wallMesh.visible=project.wall!=='floating';
- renderer.shadowMap.needsUpdate=wallMesh.visible;
+ if(renderer instanceof THREE.WebGLRenderer)renderer.shadowMap.needsUpdate=wallMesh.visible;
  wallMesh.position.z=-num('gap');
  if(project.wall!=='floating'){
    const wall=wallMaterials[project.wall];
    wallMesh.material=wall.faces;
    wall.front.lightMapIntensity=powered?num('spill'):0;
    if(gpu && gpuWall)gpuWall.update(gpu,paths,num('gap'));else wallLight.update(renderer as THREE.WebGLRenderer,paths,num('gap'));
-   renderer.shadowMap.needsUpdate=true;
+   if(renderer instanceof THREE.WebGLRenderer)renderer.shadowMap.needsUpdate=true;
  }
  if(gpuPost)gpuPost.setBloom(num('bloom'));else bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
