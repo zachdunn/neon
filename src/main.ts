@@ -56,11 +56,23 @@ function beginText(p:Point){
   input('sign-text').value='';el('text-error').textContent='';
   textDialog.showModal();input('sign-text').focus();void previewLettering();
 }
+let drawingTubeId:string|null=null;
+function beginStroke([x,y]:Point){
+  const stroke={...tube('Freehand tube',[[x,y],[x+.001,y]]),...brush};
+  project.tubes.push(stroke);
+  drawingTubeId=selected=stroke.id;
+  return stroke;
+}
+function finishStroke(){
+  if(drawingTubeId===null)return;
+  drawingTubeId=null;
+  rebuild();
+}
 const draft=draftEditor(document.querySelector<SVGSVGElement>('#draft')!,{
   tubes:()=>project.tubes,selected:()=>selected,multi:()=>multiIds,mode:()=>mode,
   select:id=>{selected=id;rememberSingle(id);sync()},
-  draw:p=>{const t={...tube('Freehand tube',[p,[p[0]+.001,p[1]]]),...brush};project.tubes.push(t);selected=t.id;return t},
-  text:beginText,changed:()=>rebuild(),finish:()=>{sync();recordEdit()}
+  draw:beginStroke,
+  text:beginText,changed:()=>rebuild(),finish:()=>{finishStroke();sync();recordEdit()}
 });
 function matchDraftFraming(){
   if(!camera || !shaping)return;
@@ -296,7 +308,7 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    }
 
  }
- if(project.wall!=='floating' && project.showMounts!==false){
+ if(t.id!==drawingTubeId && project.wall!=='floating' && project.showMounts!==false){
    const back=-num('gap');
    for(const p of bracketPositions(path,closed)){
      const length=p.z-back;
@@ -392,13 +404,13 @@ function scaleHalo(){
 const scenePanel=el('scene-menu');
 const sceneToggle=el('scene-toggle');
 function setSceneOpen(open:boolean){
-  scenePanel.hidden=!open;
-  sceneToggle.hidden=open;
+  scenePanel.inert=!open;
   sceneToggle.setAttribute('aria-expanded',String(open));
-  (open?el('scene-close'):sceneToggle).focus();
+  sceneToggle.title=open?'Close scene panel':'Open scene panel';
+  sceneToggle.setAttribute('aria-label',sceneToggle.title);
+  sceneToggle.focus();
 }
-sceneToggle.onclick=()=>setSceneOpen(true);
-el('scene-close').onclick=()=>setSceneOpen(false);
+sceneToggle.onclick=()=>setSceneOpen(scenePanel.inert);
 
 const metricsToggle=input('show-metrics');
 const metrics=el('performance-metrics');
@@ -794,7 +806,7 @@ el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
   if(textDialog.open || el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
   if(event.key==='Escape' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open],:popover-open')){
-    if(!scenePanel.hidden)setSceneOpen(false);
+    if(!scenePanel.inert)setSceneOpen(false);
     else activateOrbit();
     return;
   }
@@ -846,7 +858,7 @@ for(const surface of [c,draftSurface]){
     rollback:()=>{
       const saved=structuredClone(project),selection=selected,ids=[...multiIds],historyMulti=edits[cursor]?.multi,historySelection=edits[cursor]?.selection;
       return ()=>{
-        cancelMulti();active=null;start=null;originals=[];draft.cancel();
+        cancelMulti();drawingTubeId=null;active=null;start=null;originals=[];draft.cancel();
         multiIds.clear();for(const id of ids)multiIds.add(id);
         project=saved;selected=selection;
         if(edits[cursor]){edits[cursor].selection=historySelection??null;edits[cursor].multi=historyMulti}
@@ -883,9 +895,9 @@ for(const surface of [c,draftSurface]){
     moved:rebuild,commit:recordEdit
   });
 }
-c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active={...tube('Freehand tube',[[p.x,p.y],[p.x+.001,p.y]]),...brush};project.tubes.push(active);selected=active.id;rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;rememberSingle(selected);active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,geometry:{points:tube.points,holes:tube.holes}}))}sync()}});
+c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isPrimary)return;const p=point(e);if(!p)return;if(mode==='text'){beginText([p.x,p.y]);return}c.setPointerCapture(e.pointerId);if(mode==='draw'){active=beginStroke([p.x,p.y]);rebuild()}else{const hit=cast(e).intersectObjects(group.children)[0];selected=hit?.object.userData.id||null;rememberSingle(selected);active=current()||null;if(active){start=point(e,active.depth);originals=selectedTubes().map(tube=>({tube,geometry:{points:tube.points,holes:tube.holes}}))}sync()}});
 c.addEventListener('pointermove',e=>{if(!active){if(mode==='select')c.style.cursor=cast(e).intersectObjects(group.children).length?'grab':'';return}if(mode==='select')c.style.cursor='grabbing';const p=point(e,active.depth);if(!p)return;if(mode==='draw'){const last=active.points.at(-1)!;if(Math.hypot(p.x-last[0],p.y-last[1])<.025)return;if(active.points.length===2 && Math.hypot(last[0]-active.points[0][0],last[1]-active.points[0][1])<.002)active.points.pop();active.points.push([p.x,p.y])}else if(start){const dx=p.x-start.x,dy=p.y-start.y;for(const {tube,geometry} of originals)Object.assign(tube,offsetGeometry(geometry,dx,dy))}rebuild()});
-const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active)recordEdit();active=null;start=null;originals=[];sync()};c.addEventListener('pointerup',finish);c.addEventListener('pointercancel',finish)}
+const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active){finishStroke();recordEdit()}active=null;start=null;originals=[];sync()};c.addEventListener('pointerup',finish);c.addEventListener('pointercancel',finish)}
 function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 el('png').onclick=()=>{
   const size=renderer.getSize(new THREE.Vector2());

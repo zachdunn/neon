@@ -106,19 +106,26 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 @media(max-width:720px){.neon-wordmark{width:58px}}
 @media(max-width:380px){.tools button{padding-inline:5px;gap:3px}}
 
-.editor{position:relative;display:flex}
+.editor{position:relative;display:flex;overflow:hidden;--scene-width:280px}
+.scene-drawer{position:relative;z-index:5;flex:none;width:var(--scene-width);margin-right:calc(-1 * var(--scene-width));transition:margin-right 220ms cubic-bezier(.2,.7,.2,1)}
+.scene-drawer:has(#scene-toggle[aria-expanded=true]){margin-right:0}
 .editor .viewport{flex:1;min-width:0}
-#scene-menu{position:relative;inset:auto;display:grid;align-content:start;gap:14px;flex:none;width:280px;height:calc(100dvh - 62px);max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none;overscroll-behavior:contain}
-.scene-heading{display:flex;align-items:center;justify-content:space-between}
+#scene-menu{position:relative;inset:auto;display:grid;align-content:start;gap:14px;flex:none;width:100%;height:calc(100dvh - 62px);max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none;overscroll-behavior:contain}
 #scene-menu .layers{max-height:none}
 .panel-icon,#object-bar button,#object-bar .chip{display:grid;place-items:center;width:34px;height:34px;padding:0}
-#scene-toggle{position:absolute;z-index:3;top:50%;right:0;transform:translateY(-50%);width:48px;height:76px;border:1px solid #55564e;border-right:0;border-radius:14px 0 0 14px;background:var(--panel);box-shadow:0 2px 12px #0003}
+#scene-toggle{position:absolute;z-index:3;top:50%;right:100%;transform:translateY(-50%);width:48px;height:76px;border:1px solid #55564e;border-right:0;border-radius:14px 0 0 14px;background:var(--panel);box-shadow:0 2px 12px #0003}
 #scene-toggle .editor-icon{width:26px;height:26px;transform:rotate(180deg)}
+#scene-toggle[aria-expanded=true] .editor-icon{transform:none}
 #scene-toggle:focus-visible{outline-offset:-4px}
 #scene-toggle:hover{background:#363733}
 @media(max-width:900px){
-  #scene-menu{position:absolute;z-index:5;inset:0 0 0 auto;width:min(290px,calc(100% - 52px));height:100%;box-shadow:-8px 0 30px #0004}
+  .editor{--scene-width:min(290px,calc(100% - 52px))}
+  .scene-drawer{position:absolute;inset:0 0 0 auto}
+  #scene-menu{height:100%}
+  .scene-drawer:has(#scene-toggle[aria-expanded=true]) #scene-menu{box-shadow:-8px 0 30px #0004}
 }
 @media(max-width:720px){
   .panel-icon,#object-bar button,#object-bar .chip{width:42px;height:42px}
 }
+
+@media(prefers-reduced-motion:reduce){.scene-drawer{transition:none}}
