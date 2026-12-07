@@ -49,4 +49,9 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <h2 id="new-heading">Start a new sign?</h2><p>This clears the current sign, scene settings, and undo history.</p>
 <div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Clear and start fresh</button></div>
 </form></dialog>
-<dialog id="text-dialog"><form id="text-form"><label>Sign text<input id="sign-text" maxlength="32" required autocomplete="off"></label><small id="text-error" role="status"></small><div><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit">Add text</button></div></form></dialog></section></main>`;
+<dialog id="text-dialog" aria-labelledby="text-title"><form id="text-form">
+<label id="text-title" for="sign-text">Sign text</label>
+<input id="sign-text" maxlength="32" required autocomplete="off" placeholder="After Hours">
+<fieldset class="letter-styles"><legend>Lettering style</legend>
+${[['evening','Evening Script','Sacramento study'],['hershey','Hershey Script','Single-stroke script'],['outline','Classic Outline','Double-edge lettering']].map(([key,name,detail],i)=>`<label class="letter-choice"><input type="radio" name="letter-style" value="${key}" ${i===0?'checked':''}><span><strong>${name}</strong><small>${detail}</small></span><svg id="preview-${key}" aria-hidden="true"></svg></label>`).join('')}
+</fieldset><small id="text-error" role="status"></small><div class="text-actions"><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit" id="add-text">Add text</button></div></form></dialog></section></main>`;

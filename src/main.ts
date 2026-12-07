@@ -20,6 +20,7 @@ import {crossingObjects} from './marquee';
 import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
+import type {LetterStyle} from './lettering';
 import './style.css';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=workspace;
@@ -51,7 +52,7 @@ let textAnchor:Point=[0,0];
 function beginText(p:Point){
   textAnchor=p;
   input('sign-text').value='';el('text-error').textContent='';
-  textDialog.showModal();input('sign-text').focus();
+  textDialog.showModal();input('sign-text').focus();void previewLettering();
 }
 const draft=draftEditor(document.querySelector<SVGSVGElement>('#draft')!,{
   tubes:()=>project.tubes,selected:()=>selected,multi:()=>multiIds,mode:()=>mode,
@@ -611,6 +612,47 @@ app.addEventListener('drop',event=>{
 });
 el('text-tool').onclick=()=>setMode('text');
 el('cancel-text').onclick=()=>textDialog.close();
+const styleInputs=Array.from(document.querySelectorAll<HTMLInputElement>('input[name="letter-style"]'));
+const chosenStyle=()=>styleInputs.find(option=>option.checked)!.value as LetterStyle;
+
+async function previewLettering(){
+  const {lettering}=await import('./lettering');
+  if(!textDialog.open)return;
+  const value=input('sign-text').value.trim();
+  let error='';
+  for(const option of styleInputs){
+    const style=option.value as LetterStyle;
+    const svg=document.querySelector<SVGSVGElement>('#preview-'+style)!;
+    svg.replaceChildren();
+    try{
+      const tubes=lettering(value || 'After Hours',brush,style);
+      if(!tubes.length)throw new Error('Enter visible characters.');
+      let w=0,h=0;
+      for(const t of tubes){
+        const path=document.createElementNS(svg.namespaceURI,'path');
+        const samples=tubePath(t).c.getPoints(Math.max(8,t.points.length*2));
+        path.setAttribute('d',samples.map(({x,y},i)=>{
+          w=Math.max(w,Math.abs(x));h=Math.max(h,Math.abs(y));
+          return (i?'L':'M')+x.toFixed(4)+' '+(-y).toFixed(4);
+        }).join(' '));
+        path.setAttribute('stroke-width',String(2*t.radius));
+        svg.append(path);
+      }
+      w=Math.max(w+.06,.7);h=Math.max(h+.06,.28);
+      svg.setAttribute('viewBox',[-w,-h,2*w,2*h].join(' '));
+      svg.style.color=brush.color;
+    }catch(e){
+      if(option.checked)error=e instanceof Error?e.message:'Unable to preview lettering.';
+      const note=document.createElementNS(svg.namespaceURI,'text');
+      svg.setAttribute('viewBox','0 0 120 40');
+      note.setAttribute('x','60');note.setAttribute('y','24');note.textContent='Unavailable';
+      svg.append(note);
+    }
+  }
+  el('text-error').textContent=error;
+  input('add-text').disabled=!value || Boolean(error);
+}
+el('text-form').oninput=()=>void previewLettering();
 el('text-form').onsubmit=async event=>{
   event.preventDefault();
   const value=input('sign-text').value.trim();
@@ -618,7 +660,7 @@ el('text-form').onsubmit=async event=>{
   try{
     const {lettering}=await import('./lettering');
     if(!textDialog.open)return;
-    const tubes=lettering(value,brush);
+    const tubes=lettering(value,brush,chosenStyle());
     if(!tubes.length){el('text-error').textContent='Enter visible characters.';return}
     for(const t of tubes)t.points=t.points.map(([x,y])=>[x+textAnchor[0],y+textAnchor[1]]);
     project.tubes.push(...tubes);
@@ -675,7 +717,7 @@ el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)re
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
-  if(el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
+  if(textDialog.open || el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
   const target=event.target;
   if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color])')))return;
   if(!event.metaKey && !event.ctrlKey){
