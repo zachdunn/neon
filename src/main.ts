@@ -1,3 +1,4 @@
+import {svgTubes} from './svg-import';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -631,7 +632,6 @@ async function importSvg(source:File|string, anchor:Point = [0,0]){
     if(source instanceof File && !svgFileType(source))throw new Error('Choose an SVG file with vector outlines.');
     if(source instanceof File && source.size>256_000)throw new Error('This SVG is too detailed. Try a simpler outline.');
     const name = source instanceof File ? source.name.replace(/\.svg$/i,'') || 'SVG outline' : 'SVG outline';
-    const {svgTubes} = await import('./svg-import');
     const text = typeof source==='string'?source:await source.text();
     if(original!==project || el('editor').hidden!==gallery)return;
     const tubes = svgTubes(text,name,anchor,brush);
