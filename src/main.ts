@@ -8,7 +8,7 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {displayTubes,selectionId,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
+import {blankProject,displayTubes,selectionId,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
 import {bracketPositions} from './bracket-placement';
 import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
@@ -34,7 +34,8 @@ let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.Direction
 let mounts:THREE.Group;
 const lightPool:THREE.PointLight[]=[];
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
-const brush={color:'#ff58ad',radius:.025,emission:2,depth:0,smoothing:.10};
+const defaultBrush={color:'#ff58ad',radius:.025,emission:2,depth:0,smoothing:.10};
+const brush={...defaultBrush};
 const multiIds=new Set<string>();
 // A Shape canvas hit identifies an SVG part. Layers and Light select a group.
 const matchesSelection=(t:Tube)=>t.id===selected || selectionId(t)===selected;
@@ -408,7 +409,9 @@ function updateMetrics(time:number){
   const elapsed=time-sampleStart;
   if(elapsed<750)return;
   const frameMs=elapsed/frameCount;
-  metrics.textContent=Math.round(1000/frameMs)+' FPS · '+frameMs.toFixed(1)+' ms';
+  const {calls,triangles}=renderer.info.render;
+  metrics.textContent=Math.round(1000/frameMs)+' FPS · '+frameMs.toFixed(1)+' ms · '+
+    calls+' draw calls · '+triangles.toLocaleString()+' triangles';
   sampleStart=time;
   frameCount=0;
 }
@@ -426,7 +429,11 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
  bloom.materialHighPassFilter.uniforms.smoothWidth.value=.24;
  composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);scaleHalo();camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{scaleHalo();updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(time=>{
    if(el('editor').hidden){sampleStart=undefined;return}
-   controls.update();positionSelection();composer.render();
+   controls.update();positionSelection();
+   // Count the whole displayed frame, including shadows and postprocessing.
+   renderer.info.autoReset=metrics.hidden;
+   if(!metrics.hidden)renderer.info.reset();
+   composer.render();
    if(!metrics.hidden)updateMetrics(time);
  });
 }
@@ -492,6 +499,24 @@ function resetView(){
   matchDraftFraming();
 }
 function open(p:Project){multiIds.clear();project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!renderer)init();resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
+const newDialog=el<HTMLDialogElement>('new-dialog');
+function startFresh(){
+  Object.assign(brush,defaultBrush);
+  for(const id of sceneControls)input(id).value=input(id).defaultValue;
+  el('status').textContent='';
+  open(blankProject());
+}
+el('new-sign').onclick=()=>{
+  const hasWork=project.tubes.length>0 || project.wall!=='floating' || project.showMounts===false ||
+    project.name!==blankProject().name || !powered || edits.length>1 ||
+    JSON.stringify(brush)!==JSON.stringify(defaultBrush) ||
+    sceneControls.some(id=>input(id).value!==input(id).defaultValue);
+  if(hasWork){
+    newDialog.returnValue='';
+    newDialog.showModal();
+  }else startFresh();
+};
+newDialog.onclose=()=>{if(newDialog.returnValue==='clear')startFresh()};
 for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width','.045');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
 el('back').onclick=()=>{document.body.classList.remove('editing');el('title').textContent='Gallery';el('home').hidden=false;el('editor').hidden=true;el('back').hidden=true};
 for(const k of ['select','draw','orbit'])el(k).onclick=()=>setMode(k);el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};

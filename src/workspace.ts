@@ -10,7 +10,7 @@ const range=(label:string,id:string,min:number,max:number,step:number,value:numb
 export const workspace=`${editorIcons}
 <header><div class="identity"><h1>Neon</h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
-<div class="actions"><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
+<div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
 <button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
 <input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
@@ -45,4 +45,8 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
+<dialog id="new-dialog" aria-labelledby="new-heading"><form method="dialog">
+<h2 id="new-heading">Start a new sign?</h2><p>This clears the current sign, scene settings, and undo history.</p>
+<div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Clear and start fresh</button></div>
+</form></dialog>
 <dialog id="text-dialog"><form id="text-form"><label>Sign text<input id="sign-text" maxlength="32" required autocomplete="off"></label><small id="text-error" role="status"></small><div><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit">Add text</button></div></form></dialog></section></main>`;
