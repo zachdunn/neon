@@ -1,3 +1,4 @@
+import {materialAsset} from './surfaces';
 import * as THREE from 'three';
 
 type Cluster = [x:number,y:number,heading:number,length:number,pitch:number];
@@ -34,7 +35,7 @@ function leafClusterMesh(plant:Species){
     positions.setXYZ(i,x+.065*t*t,t,plant.arch*arch+.13*t-plant.fold*Math.abs(x)*arch);
   }
   geometry.computeVertexNormals();
-  const map=new THREE.TextureLoader().load(import.meta.env.BASE_URL+'materials/'+plant.texture+'.webp');
+  const map=new THREE.TextureLoader().load(materialAsset(plant.texture+'.webp'));
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
   const material=new THREE.MeshStandardMaterial({

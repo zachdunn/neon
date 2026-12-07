@@ -8,7 +8,7 @@ const range=(label:string,id:string,min:number,max:number,step:number,value:numb
   <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 
 export const workspace=`${editorIcons}
-<header><div class="identity"><h1>Neon</h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
+<header><div class="identity"><h1 aria-label="Neon"><svg class="neon-wordmark" viewBox="0 0 100 34" aria-hidden="true" focusable="false"><g transform="translate(8 4) skewX(-12)" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25V3Q2 0 4 3L17 23Q19 26 19 23V1 M43 1H30Q26 1 26 5V21Q26 25 30 25H43 M30 13H40 M67 10V8Q67 1 59 1H57Q49 1 49 9V17Q49 25 57 25H59Q67 25 67 18V14 M74 25V3Q74 0 76 3L89 23Q91 26 91 23V1"/></g></svg></h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><strong id="title">Gallery</strong></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
 <button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
@@ -26,8 +26,8 @@ export const workspace=`${editorIcons}
   <button id="angled" title="Drag to orbit · Click for three-quarter view">Perspective</button>
 </div>
 <div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom">${icon('maximize')}Reset view</button></div>
-<div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">${icon('globe')}Orbit</button><button id="power">${icon('power')}Power</button></div>
-<nav class="tools" aria-label="Creation tools"><button id="select" title="Select an item or drag across items to select them · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
+<div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="power">${icon('power')}Power</button></div>
+<nav class="tools" aria-label="Editor tools"><button id="orbit" title="Drag to orbit in Light view (Esc)">${icon('globe')}Orbit</button><button id="select" title="Select an item or drag across items to select them · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>

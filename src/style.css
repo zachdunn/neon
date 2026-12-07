@@ -99,3 +99,9 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 .letter-choice text{fill:var(--muted);font:11px InstrumentSans,sans-serif;text-anchor:middle}
 .text-actions{display:flex;justify-content:flex-end;gap:6px}
 #text-error:empty{display:none}
+
+.identity h1{display:flex;flex:none}
+.neon-wordmark{width:76px;height:auto;color:#ffe5f1;filter:drop-shadow(0 0 1px #ff72b6) drop-shadow(0 0 3px #ff338a99)}
+[data-mode=orbit] canvas:active{cursor:grabbing}
+@media(max-width:720px){.neon-wordmark{width:58px}}
+@media(max-width:380px){.tools button{padding-inline:5px;gap:3px}}

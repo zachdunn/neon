@@ -8,7 +8,8 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {blankProject,displayTubes,selectionId,offsetGeometry,presets,tube,type Project,type Point,type Tube} from './model';
+import {blankProject,presets} from './presets';
+import {displayTubes,selectionId,offsetGeometry,tube,type Project,type Point,type Tube} from './model';
 import {bracketPositions} from './bracket-placement';
 import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
@@ -20,7 +21,7 @@ import {crossingObjects} from './marquee';
 import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
-import type {LetterStyle} from './lettering';
+import {lettering,type LetterStyle} from './lettering';
 import './style.css';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=workspace;
@@ -518,9 +519,18 @@ el('new-sign').onclick=()=>{
   }else startFresh();
 };
 newDialog.onclose=()=>{if(newDialog.returnValue==='clear')startFresh()};
-for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width','.045');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
+for(const preset of presets){const p=preset.create(),b=document.createElement('button'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');if(p.wall==='plants'){
+  svg.style.backgroundImage='linear-gradient(#07120b77,#07120b77),url("'+materialUrl('plants')+'")';
+  svg.style.backgroundSize='cover';
+}for(const t of p.tubes){const path=document.createElementNS(svg.namespaceURI,'polyline');path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));path.setAttribute('fill','none');path.setAttribute('stroke',t.color);path.setAttribute('stroke-width',String(2*t.radius));path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path)}const title=document.createElement('strong');title.textContent=preset.name;const desc=document.createElement('small');desc.textContent=preset.description;b.append(svg,title,desc);b.onclick=()=>open(preset.create());el('gallery').append(b)}
 el('back').onclick=()=>{document.body.classList.remove('editing');el('title').textContent='Gallery';el('home').hidden=false;el('editor').hidden=true;el('back').hidden=true};
-for(const k of ['select','draw','orbit'])el(k).onclick=()=>setMode(k);el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
+function activateOrbit(){
+  if(shaping)setView(false);
+  setMode('orbit');
+}
+el('orbit').onclick=activateOrbit;
+for(const k of ['select','draw'])el(k).onclick=()=>setMode(k);
+el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
 for(const [id,key] of [['color','color'],['diam','radius'],['emit','emission'],['depth','depth']] as const){input(id).oninput=()=>{for(const target of selected?selectedTubes():[brush]){if(key==='color')target.color=input(id).value;else target[key]=num(id)}rebuild()};input(id).onchange=()=>{sync();recordEdit()}}
 el<HTMLSelectElement>('smoothing').onchange=()=>{
   const width=num('smoothing');
@@ -615,8 +625,7 @@ el('cancel-text').onclick=()=>textDialog.close();
 const styleInputs=Array.from(document.querySelectorAll<HTMLInputElement>('input[name="letter-style"]'));
 const chosenStyle=()=>styleInputs.find(option=>option.checked)!.value as LetterStyle;
 
-async function previewLettering(){
-  const {lettering}=await import('./lettering');
+function previewLettering(){
   if(!textDialog.open)return;
   const value=input('sign-text').value.trim();
   let error='';
@@ -653,12 +662,11 @@ async function previewLettering(){
   input('add-text').disabled=!value || Boolean(error);
 }
 el('text-form').oninput=()=>void previewLettering();
-el('text-form').onsubmit=async event=>{
+el('text-form').onsubmit=event=>{
   event.preventDefault();
   const value=input('sign-text').value.trim();
   if(!value){el('text-error').textContent='Enter a letter or number to add.';return}
   try{
-    const {lettering}=await import('./lettering');
     if(!textDialog.open)return;
     const tubes=lettering(value,brush,chosenStyle());
     if(!tubes.length){el('text-error').textContent='Enter visible characters.';return}
@@ -718,6 +726,10 @@ el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
   if(textDialog.open || el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
+  if(event.key==='Escape' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open],:popover-open')){
+    activateOrbit();
+    return;
+  }
   const target=event.target;
   if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color])')))return;
   if(!event.metaKey && !event.ctrlKey){
