@@ -12,7 +12,7 @@ export const workspace=`${editorIcons}
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
 <button class="solid" popovertarget="exports">Export</button></div></header>
-<input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
+<input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><button id="resume-draft" hidden>Resume last sign</button><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
 <div id="render"></div><span id="performance-metrics" hidden></span><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
 <div id="compass" role="group" aria-label="Camera orientation" title="Drag to orbit · Click an axis to snap">

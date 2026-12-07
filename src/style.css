@@ -43,6 +43,7 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 @media(max-width:720px){.identity h1{font-size:30px}.identity strong{font-size:12px}#compass{top:54px;right:8px}}
 
 .gallery-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#resume-draft{margin:0 0 16px;border:1px solid var(--line)}
 #gallery-svg{border:1px solid var(--line);white-space:nowrap}
 #gallery-status:not(:empty){display:block;margin-bottom:12px}
 #status:not(:empty){bottom:68px;max-width:min(340px,85%);padding:6px 9px;border-radius:4px;z-index:3}

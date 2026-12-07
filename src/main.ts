@@ -1,3 +1,4 @@
+import {readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
 import {svgTubes} from './svg-import';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
@@ -184,13 +185,34 @@ function updateHistoryButtons(){
   el<HTMLButtonElement>('undo').disabled=cursor<=0;
   el<HTMLButtonElement>('redo').disabled=cursor+1>=edits.length;
 }
-function recordEdit(){
+let draftId:string=crypto.randomUUID();
+let navigation=0;
+let pendingDraft:Draft|undefined;
+function autosave(state:DraftState){
+  const draft={id:draftId,slug:location.hash.slice(1),updated:Date.now(),state};
+  pendingDraft=draft;
+  if(history.state?.neonDraft!==draft.id)history.replaceState({neonDraft:draft.id},'');
+  void saveDraft(draft).then(()=>{
+    if(pendingDraft===draft)pendingDraft=undefined;
+  }).catch(()=>{
+    if(draftId===draft.id)el('status').textContent='Local save failed. Export your project before closing.';
+  });
+}
+// A reload can interrupt IndexedDB between the edit and its transaction commit.
+// Keep that last edit with this navigation entry until the next page restores it.
+window.addEventListener('pagehide',()=>{
+  if(pendingDraft && history.state?.neonDraft===pendingDraft.id){
+    history.replaceState({neonDraft:pendingDraft.id,pendingDraft},'');
+  }
+});
+function recordEdit(persist=true){
   const state=editorState();
   if(cursor>=0 && JSON.stringify(state)===JSON.stringify(edits[cursor].state))return;
   edits.splice(cursor+1);
   edits.push({state,selection:selected,multi:multiIds.size?[...multiIds]:undefined});
   if(edits.length>41)edits.shift();
   cursor=edits.length-1;
+  if(persist)autosave(state);
   updateHistoryButtons();
 }
 function stepHistory(direction:number){
@@ -210,7 +232,7 @@ function stepHistory(direction:number){
   powered=state.powered;
   el('power').setAttribute('aria-pressed',String(powered));
   sceneControls.forEach((id,i)=>input(id).value=state.settings[i]);
-  sync();rebuild();updateHistoryButtons();
+  sync();rebuild();updateHistoryButtons();autosave(state);
 }
 function dispose(g:THREE.Group){for(const child of [...g.children]){child.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose())}});g.remove(child)}}
 const selectionFrame=el('selection-frame');
@@ -524,14 +546,32 @@ function resetView(){
   controls.update();
   matchDraftFraming();
 }
-function open(p:Project){multiIds.clear();project=p;selected=null;edits.length=0;cursor=-1;powered=true;el('power').setAttribute('aria-pressed','true');el('home').hidden=true;el('editor').hidden=false;recordEdit();el('back').hidden=false;document.body.classList.add('editing');setView(shaping);try{if(!renderer)init();resetView();setMode(shaping?'select':'orbit');sync();rebuild()}catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}}
+function open(p:Project,draft?:Draft){
+  navigation++;
+  draftId=draft?.id ?? crypto.randomUUID();
+  if(draft){
+    Object.assign(brush,draft.state.brush);
+    sceneControls.forEach((id,i)=>input(id).value=draft.state.settings[i]);
+    history.replaceState({neonDraft:draft.id},'',presetUrl(draft.slug));
+  }
+  multiIds.clear();project=p;selected=null;edits.length=0;cursor=-1;
+  powered=draft?.state.powered ?? true;
+  el('power').setAttribute('aria-pressed',String(powered));
+  el('home').hidden=true;el('editor').hidden=false;recordEdit(false);
+  el('back').hidden=false;document.body.classList.add('editing');setView(shaping);
+  try{
+    if(!renderer)init();
+    resetView();setMode(shaping?'select':'orbit');sync();rebuild();
+  }catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}
+}
 const newDialog=el<HTMLDialogElement>('new-dialog');
 function startFresh(){
   Object.assign(brush,defaultBrush);
   for(const id of sceneControls)input(id).value=input(id).defaultValue;
   el('status').textContent='';
-  history.replaceState(history.state,'',presetUrl('blank'));
+  history.replaceState(null,'',presetUrl('blank'));
   open(blankProject());
+  autosave(edits[cursor].state);
 }
 el('new-sign').onclick=()=>{
   const hasWork=project.tubes.length>0 || project.wall!=='floating' || project.showMounts===false ||
@@ -551,6 +591,18 @@ function presetUrl(slug?:string){
 }
 
 function showGallery(){
+  history.replaceState({neonGallery:true},'');
+  const ticket=++navigation;
+  el('resume-draft').hidden=true;
+  void readDraft().then(draft=>{
+    if(ticket!==navigation || !draft)return;
+    el('resume-draft').hidden=false;
+    el('resume-draft').onclick=()=>{
+      history.pushState({neonDraft:draft.id},'',presetUrl(draft.slug));
+      open(draft.state.project,draft);
+    };
+  }).catch(()=>{});
+
   document.body.classList.remove('editing');
   el('title').textContent='Gallery';
   el('home').hidden=false;
@@ -558,8 +610,20 @@ function showGallery(){
   el('back').hidden=true;
 }
 
-function openFromUrl(){
+async function openFromUrl(){
   const slug=location.hash.slice(1);
+  const ticket=++navigation;
+  const id=history.state?.neonDraft;
+  if(id || (!slug && !history.state?.neonGallery)){
+    const pending:Draft|undefined=history.state?.pendingDraft;
+    const draft=pending ?? await readDraft(id).catch(()=>undefined);
+    if(ticket!==navigation)return;
+    if(draft && (!slug || slug===draft.slug)){
+      open(draft.state.project,draft);
+      if(pending)autosave(draft.state);
+      return;
+    }
+  }
   const preset=presets.find(item=>item.slug===slug);
   if(preset)open(preset.create());
   else showGallery();
@@ -600,7 +664,7 @@ for(const preset of presets){
   el('gallery').append(card);
 }
 el('back').onclick=()=>{
-  if(location.href!==presetUrl().href)history.pushState(null,'',presetUrl());
+  history.pushState({neonGallery:true},'',presetUrl());
   showGallery();
 };
 window.addEventListener('popstate',openFromUrl);
@@ -626,7 +690,7 @@ el('wall').onchange=event=>{
  project.wall=choice.value as Project['wall'];
  sync();rebuild();recordEdit();
 };
-for(const id of sceneControls){input(id).oninput=rebuild;input(id).onchange=recordEdit}
+for(const id of sceneControls){input(id).oninput=rebuild;input(id).onchange=()=>recordEdit()}
 input('show-mounts').onchange=()=>{project.showMounts=input('show-mounts').checked;rebuild();recordEdit()};
 const textDialog=el<HTMLDialogElement>('text-dialog');
 const svgFile = input('svg-file');

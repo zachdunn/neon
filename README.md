@@ -8,7 +8,7 @@ Design a neon sign in the browser. Draw a tube, set type in monoline script, or 
 
 ## Share a preset
 
-Choose a card in the gallery and copy the address, or copy the card’s link directly. Opening the link starts a fresh copy of that preset. To keep your edits, export the project as JSON.
+Choose a card in the gallery and copy the address, or copy the card’s link directly. Opening the link starts a fresh copy of that preset. Edits save automatically in this browser. Reload to continue, or choose **Resume last sign** from the gallery. Export the project as JSON for a separate copy.
 
 ![The gallery with four starter signs and a blank canvas](docs/images/gallery.jpg)
 
