@@ -1,3 +1,5 @@
+import {plantFronds} from './plant-fronds';
+import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -26,6 +28,7 @@ const input=(id:string)=>el<HTMLInputElement>(id);
 const num=(id:string)=>Number(input(id).value);
 let project:Project=presets[0].create(),selected:string|null=null,mode='orbit',powered=true;
 let renderer:THREE.WebGLRenderer,composer:EffectComposer,bloom:UnrealBloomPass,scene:THREE.Scene,camera:THREE.PerspectiveCamera,controls:OrbitControls,group:THREE.Group,lights:THREE.Group,wallMesh:THREE.Mesh;
+let foliage:THREE.Group|undefined;
 let observer:ResizeObserver;
 let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.DirectionalLight;
 let mounts:THREE.Group;
@@ -263,24 +266,31 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    mesh.castShadow=true;
    group.add(mesh);
  }else{
+   const lit=powered && t.emission>0;
+   // Emit from the visible surface. Refracting an inner mesh through a
+   // screen-space buffer loses its radiance once the core spans a few pixels.
    const shell=new THREE.MeshPhysicalMaterial({
-     color:new THREE.Color('white').lerp(new THREE.Color(t.color),.16),
-     transmission:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
+     color:new THREE.Color('white').lerp(ink,lit?.78:.16),
+     emissive:ink,emissiveIntensity:lit?t.emission*(t.svgStyle?svgGain:1.3):0,
+     transmission:lit?0:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
    });
-   const addTube=(radius:number,material:THREE.Material,castsShadow:boolean)=>{
-     const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,segments,radius,24,closed),material);
-     mesh.userData.id=selectionId(t);mesh.castShadow=castsShadow;group.add(mesh);
-     if(closed)return;
-     for(const u of [0,1]){
-       const cap=new THREE.Mesh(new THREE.SphereGeometry(radius,16,10),material);
-       cap.position.copy(path.getPoint(u));cap.userData.id=selectionId(t);cap.castShadow=castsShadow;group.add(cap);
-     }
-   };
-   addTube(t.radius,shell,true);
-   if(powered && t.emission>0){
-     const core=new THREE.MeshStandardMaterial({color:t.color,emissive:t.color,emissiveIntensity:t.emission*(t.svgStyle?svgGain:1.3)});
-     addTube(t.radius*.74,core,false);
+   if(lit){
+     shell.onBeforeCompile=shader=>{
+       // Gas looks brightest through the center of the round tube.
+       shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+         `#include <emissivemap_fragment>
+          totalEmissiveRadiance *= mix(0.30, 1.0, saturate(dot(normal,normalize(vViewPosition))));`);
+     };
    }
+   const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,segments,t.radius,24,closed),shell);
+   mesh.userData.id=selectionId(t);mesh.castShadow=true;group.add(mesh);
+   if(!closed){
+     for(const u of [0,1]){
+       const cap=new THREE.Mesh(new THREE.SphereGeometry(t.radius,16,10),shell);
+       cap.position.copy(path.getPoint(u));cap.userData.id=selectionId(t);cap.castShadow=true;group.add(cap);
+     }
+   }
+
  }
  if(project.wall!=='floating' && project.showMounts!==false){
    const back=-num('gap');
@@ -302,48 +312,124 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  // Bound total light count for mobile. Distribute across all tubes, proportional to length.
  const total=paths.reduce((n,p)=>n+p.c.getLength(),0);
  if(powered&&total>0&&num('spill')>0){const budget=lightPool.length;for(let i=0;i<budget;i++){let d=(i+.5)*total/budget;for(const {t,c} of paths){const len=c.getLength();if(d<=len){const light=lightPool[i];light.color.set(t.color);light.intensity=t.emission*num('spill')*total/budget*.055*(t.radius/.025);light.position.copy(c.getPointAt(Math.min(1,d/len)));break}d-=len}}}
+ if(project.wall==='plants'&&!foliage){
+   foliage=plantFronds();
+   wallMesh.add(foliage);
+ }
+ if(foliage)foliage.visible=project.wall==='plants';
  wallMesh.visible=project.wall!=='floating';
  renderer.shadowMap.needsUpdate=wallMesh.visible;
  wallMesh.position.z=-num('gap');
  if(project.wall!=='floating'){
-   const wall=wallMaterials[project.wall];
+   const wall=wallMaterial(project.wall);
    wallMesh.material=wall.faces;
-   wall.front.lightMapIntensity=powered?num('spill'):0;
+   // White stone needs less additive spill to retain detail beside the tube.
+   const spillGain=project.wall==='marble'?.14:1;
+   wall.front.lightMapIntensity=powered?num('spill')*spillGain:0;
    wallLight.update(renderer,paths,num('gap'));
    renderer.shadowMap.needsUpdate=true;
  }
  bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
-function makeWall(surface:'brick'|'concrete'){
+function makeWall(surface:WallFinish){
  const loader=new THREE.TextureLoader();
  function map(kind:string){
-   const texture=loader.load(import.meta.env.BASE_URL+'materials/'+surface+'-'+kind+'.jpg');
-   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-   texture.repeat.set(2.4,1.6);
+   const texture=loader.load(materialUrl(surface,kind));
+   texture.wrapS=texture.wrapT=surface==='plants'?THREE.MirroredRepeatWrapping:THREE.RepeatWrapping;
+   if(surface==='brick'||surface==='concrete')texture.repeat.set(2.4,1.6);
    texture.anisotropy=4;
    if(kind==='color')texture.colorSpace=THREE.SRGBColorSpace;
    return texture;
  }
+ const base={map:map('color'),lightMap:wallLight.texture};
+ switch(surface){
+   case 'marble': return new THREE.MeshPhysicalMaterial({...base,color:0xe2e0dd,roughness:.52,clearcoat:.10,clearcoatRoughness:.45});
+   case 'metal': return new THREE.MeshStandardMaterial({...base,metalness:.87,roughness:.43});
+   case 'glass': return new THREE.MeshPhysicalMaterial({...base,roughness:.22,transmission:.28,
+     thickness:.46,ior:1.5,bumpMap:map('height'),bumpScale:.012});
+   case 'plants': {
+     const leafRelief=map('height');
+     return new THREE.MeshStandardMaterial({...base,roughness:.76,
+       displacementMap:leafRelief,displacementScale:.085,displacementBias:-.025,
+       bumpMap:leafRelief,bumpScale:.017});
+   }
+   case 'mahogany': return new THREE.MeshPhysicalMaterial({...base,roughness:.48,clearcoat:.28,clearcoatRoughness:.34});
+ }
  return new THREE.MeshStandardMaterial({
-   map:map('color'),normalMap:map('normal'),roughnessMap:map('roughness'),
+   ...base,normalMap:map('normal'),roughnessMap:map('roughness'),
    ...(surface==='brick'?{
      displacementMap:map('height'),displacementScale:.032,displacementBias:-.018,
      aoMap:map('occlusion'),aoMapIntensity:.75
    }:{}),
-   normalScale:new THREE.Vector2(.8,.8),lightMap:wallLight.texture
+   normalScale:new THREE.Vector2(.8,.8)
  });
 }
-const wallMaterials={brick:wallFaces(makeWall('brick')),concrete:wallFaces(makeWall('concrete'))};
+const wallMaterials=new Map<WallFinish,ReturnType<typeof wallFaces>>();
+function wallMaterial(surface:WallFinish){
+ let material=wallMaterials.get(surface);
+ if(!material){
+   material=wallFaces(makeWall(surface));
+   wallMaterials.set(surface,material);
+ }
+ return material;
+}
+// At the standard front view, keep the original blur footprint. As the
+// projected sign shrinks, shorten the sampling stride of every blur level.
+function scaleHalo(){
+  const height=renderer.domElement.height;
+  const scale=(height/1000)*(5.8/cameraDistance());
+  for(let i=0;i<bloom.separableBlurMaterials.length;i++){
+    const target=bloom.renderTargetsHorizontal[i];
+    bloom.separableBlurMaterials[i].uniforms.invSize.value.set(scale/target.width,scale/target.height);
+  }
+}
+
+const metricsToggle=input('show-metrics');
+const metrics=el('performance-metrics');
+metricsToggle.checked=localStorage.getItem('neon-performance')==='on';
+metrics.hidden=!metricsToggle.checked;
+let sampleStart:number|undefined;
+let frameCount=0;
+metricsToggle.onchange=()=>{
+  metrics.hidden=!metricsToggle.checked;
+  localStorage.setItem('neon-performance',metricsToggle.checked?'on':'off');
+  sampleStart=undefined;
+  metrics.textContent='';
+};
+document.addEventListener('visibilitychange',()=>{sampleStart=undefined});
+function updateMetrics(time:number){
+  if(sampleStart===undefined){
+    sampleStart=time;
+    frameCount=0;
+    return;
+  }
+  frameCount++;
+  const elapsed=time-sampleStart;
+  if(elapsed<750)return;
+  const frameMs=elapsed/frameCount;
+  metrics.textContent=Math.round(1000/frameMs)+' FPS · '+frameMs.toFixed(1)+' ms';
+  sampleStart=time;
+  frameCount=0;
+}
+
 function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;scene=new THREE.Scene();scene.background=new THREE.Color('#09090f');camera=new THREE.PerspectiveCamera(40,1,.01,100);camera.position.set(0,0,5.8);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};controls.minDistance=2;controls.maxDistance=30;studio=new THREE.HemisphereLight('#cbd8ff','#302030',.22);key=new THREE.DirectionalLight('#e5ecff',.44);key.position.set(-3,4,5);fill=new THREE.DirectionalLight('#d6c6ff',.22);fill.position.set(4,-1,2);scene.add(studio,key,fill);const pmrem=new THREE.PMREMGenerator(renderer);const room=new RoomEnvironment();
  const strip=new THREE.Mesh(new THREE.BoxGeometry(.22,5,.12),new THREE.MeshBasicMaterial({color:new THREE.Color(8,8,8)}));
- strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterials.brick.faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);// Let a saturated channel contribute to bloom even when its luminance is low.
+ strip.position.set(-2,1,2);strip.rotation.z=-.35;room.add(strip);scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();group=new THREE.Group();lights=new THREE.Group();mounts=new THREE.Group();scene.add(group,lights,mounts);for(let i=0;i<(matchMedia('(pointer: coarse)').matches?6:12);i++){const light=new THREE.PointLight('#ffffff',0,2,2);lightPool.push(light);lights.add(light);}wallMesh=new THREE.Mesh(wallGeometry(),wallMaterial('brick').faces);configureWallShadows();scene.add(wallMesh);el('render').append(renderer.domElement);composer=new EffectComposer(renderer);
+ // Resolve subpixel tube coverage in HDR before the bloom threshold.
+ composer.writeBuffer.samples=composer.readBuffer.samples=Math.min(4,renderer.capabilities.maxSamples);
+ composer.addPass(new RenderPass(scene,camera));bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.45,.5,.85);// Let a saturated channel contribute to bloom even when its luminance is low.
  // The soft knee avoids abrupt transitions as the brightness slider moves.
  bloom.materialHighPassFilter.fragmentShader=bloom.materialHighPassFilter.fragmentShader.replace(
    'luminance( texel.xyz )','max(luminance(texel.rgb), 0.9 * max(texel.r, max(texel.g, texel.b)))'
  );
  bloom.materialHighPassFilter.uniforms.smoothWidth.value=.24;
- composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(()=>{if(el('editor').hidden)return;controls.update();positionSelection();composer.render()});}
+ composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);scaleHalo();camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{scaleHalo();updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(time=>{
+   if(el('editor').hidden){sampleStart=undefined;return}
+   controls.update();positionSelection();composer.render();
+   if(!metrics.hidden)updateMetrics(time);
+ });
+}
 function sync(){
  if(shaping)draft.render();
  el('multi-bar').hidden=mode!=='select' || multiIds.size<2;
@@ -360,7 +446,7 @@ function sync(){
  el('object-title').textContent=t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
- input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);el<HTMLSelectElement>('wall').value=project.wall;
+ input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);input('wall-'+project.wall).checked=true;
  const groupId=selectedGroupId();
  el('delete-label').textContent=t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
  renderLayers(el('layers'),project.tubes,selectionKeys(),(id,shift)=>{
@@ -418,7 +504,12 @@ el<HTMLSelectElement>('smoothing').onchange=()=>{
   rebuild();
   recordEdit();
 };
-el<HTMLSelectElement>('wall').onchange=()=>{project.wall=el<HTMLSelectElement>('wall').value as Project['wall'];sync();rebuild();recordEdit()};
+el('wall').onchange=event=>{
+ const choice=event.target;
+ if(!(choice instanceof HTMLInputElement))return;
+ project.wall=choice.value as Project['wall'];
+ sync();rebuild();recordEdit();
+};
 for(const id of sceneControls){input(id).oninput=rebuild;input(id).onchange=recordEdit}
 input('show-mounts').onchange=()=>{project.showMounts=input('show-mounts').checked;rebuild();recordEdit()};
 const textDialog=el<HTMLDialogElement>('text-dialog');

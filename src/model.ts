@@ -1,3 +1,4 @@
+import type {Surface} from './surfaces';
 export type Point = [number,number];
 export type Tube = {id:string; name:string; groupId?:string; groups?:string[]; textGroup?:{id:string;label:string}; points:Point[]; holes?:Point[][]; svgStyle?:'solid'|'outline'; svgBorder?:boolean; color:string; radius:number; emission:number; depth:number; bend?:"rounded"; smoothing?:number};
 // Manual groups wrap existing objects, including glyphs and imported logos.
@@ -25,7 +26,7 @@ export function displayTubes(t:Tube):Tube[]{
     return {...t,points,holes:undefined};
   });
 }
-export type Project = {name:string; showMounts?:boolean; wall:'brick'|'concrete'|'floating'; tubes:Tube[]};
+export type Project = {name:string; showMounts?:boolean; wall:Surface; tubes:Tube[]};
 export function tube(name:string,points:Point[],color='#ff58ad'):Tube {return {id:crypto.randomUUID(),name,points,color,radius:.025,emission:2,depth:0}}
 const ring=(rx:number,ry:number,y=0):Point[]=>Array.from({length:49},(_,i)=>[rx*Math.cos(i*Math.PI/24),y+ry*Math.sin(i*Math.PI/24)]);
 const heart:Point[]=Array.from({length:65},(_,i)=>{const t=i*Math.PI/32;return [.06*16*Math.sin(t)**3,.06*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]});

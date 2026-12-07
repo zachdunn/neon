@@ -1,4 +1,5 @@
 import editorIcons from './editor-icons.svg?raw';
+import {surfaces, materialUrl, type Surface} from './surfaces';
 
 const icon=(name:string)=>`<svg class="editor-icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 
@@ -13,7 +14,7 @@ export const workspace=`${editorIcons}
 <button popovertarget="scene-menu">Scene</button><button class="solid" popovertarget="exports">Export</button></div></header>
 <input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
-<div id="render"></div><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
+<div id="render"></div><span id="performance-metrics" hidden></span><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
 <div id="compass" role="group" aria-label="Camera orientation" title="Drag to orbit · Click an axis to snap">
   <svg viewBox="-42 -42 84 84" aria-hidden="true">
     <circle r="32" fill="none" stroke="currentColor" opacity=".16"></circle>
@@ -30,9 +31,15 @@ export const workspace=`${editorIcons}
 <div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button><button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>
-<section class="popover scene" id="scene-menu" popover><h2>Scene</h2><label>Surface<select id="wall"><option>brick</option><option>concrete</option><option>floating</option></select></label>
+<section class="popover scene" id="scene-menu" popover><h2>Scene</h2><fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
+${(Object.keys(surfaces) as Surface[]).map(surface => `<label class="wall-choice">
+  <input type="radio" name="wall" value="${surface}" id="wall-${surface}">
+  <span class="wall-sample" aria-hidden="true">${surface === 'floating' ? '' : `<img alt="" src="${materialUrl(surface)}">`}</span>
+  <span>${surfaces[surface]}</span></label>`).join('')}
+</fieldset>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
+<label><input id="show-metrics" type="checkbox"> Show performance metrics</label>
 <h3>Layers</h3><div class="layers" id="layers"></div></section>
 <section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}

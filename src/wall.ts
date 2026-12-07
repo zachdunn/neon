@@ -57,16 +57,22 @@ export function wallFaces(front:THREE.MeshStandardMaterial){
   const returns=front.clone();
   returns.lightMap=null;
   for(const material of [front,returns]){
-    if(material.displacementMap){
-      material.onBeforeCompile=shader=>{
+    material.onBeforeCompile=shader=>{
+      // Tube spill is already integrated along the whole path in WallLight.
+      // Discrete point samples are for nearby objects and cause pin highlights here.
+      const wallLighting=THREE.ShaderChunk.lights_fragment_begin.replace(
+        '( NUM_POINT_LIGHTS > 0 )','0'
+      );
+      shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',wallLighting);
+      if(material.displacementMap){
         shader.vertexShader='attribute float reliefWeight;\n'+shader.vertexShader.replace(
           '#include <displacementmap_vertex>',
           `vec3 basePosition=transformed;
            #include <displacementmap_vertex>
            transformed=mix(basePosition,transformed,reliefWeight);`
         );
-      };
-    }
+      }
+    };
   }
   return {front,faces:[returns,returns,returns,returns,front,returns]};
 }
