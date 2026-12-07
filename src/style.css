@@ -35,4 +35,9 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 #compass,#compass svg,#compass button{cursor:grab}
 #compass.dragging,#compass.dragging *{cursor:grabbing}
 .shape #compass{display:none}
+.zoom-tools{position:absolute;bottom:18px;left:16px;display:flex;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.zoom-tools #reset-view{width:auto;font:500 12px InstrumentSans,sans-serif;border-left:1px solid var(--line);border-radius:0 4px 4px 0}
+.zoom-tools button{font:18px var(--mono);width:36px}
+@media(max-width:720px){.zoom-tools{bottom:auto;top:10px;left:8px}.zoom-tools button{width:42px;height:42px}.shape #object-bar{z-index:3}}
+@media(pointer:coarse){#angled{min-height:44px}#compass{height:130px}}
 @media(max-width:720px){.identity h1{font-size:30px}.identity strong{font-size:12px}#compass{top:54px;right:8px}}

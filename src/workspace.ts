@@ -20,7 +20,8 @@ export const workspace=`
   <button id="axis-z" title="Front or back view" aria-label="Front or back view">Z</button>
   <button id="angled" title="Drag to orbit · Click for three-quarter view">Perspective</button>
 </div>
-<div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">Orbit</button><button id="front" title="Fit front view">Fit</button><button id="power">Power</button></div>
+<div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="reset-view" title="Restore front view and starting zoom">Reset view</button></div>
+<div id="selection-frame" hidden></div><div class="view-tools"><button id="orbit">Orbit</button><button id="power">Power</button></div>
 <nav class="tools" aria-label="Creation tools"><button id="select"><i>↖</i>Select</button><button id="draw"><i>∿</i>Draw</button><button id="text-tool"><i>T</i>Text</button></nav>
 <div id="object-bar" hidden><strong id="selection"></strong><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button popovertarget="object-menu">Adjust</button></div><small id="status" role="status"></small></div>

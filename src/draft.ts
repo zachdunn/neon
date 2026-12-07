@@ -62,5 +62,5 @@ export function draftEditor(svg:SVGSVGElement,h:Hooks){
   };
   svg.onpointermove=e=>{if(move && svg.hasPointerCapture(e.pointerId)){move(point(e));h.changed()}};
   svg.onpointerup=svg.onpointercancel=e=>{if(move && svg.hasPointerCapture(e.pointerId)){move=undefined;h.finish()}};
-  return render;
+  return {render,cancel:()=>{move=undefined},point};
 }
