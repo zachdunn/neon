@@ -1,4 +1,4 @@
-import {readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
+import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
 import {svgTubes} from './svg-import';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
@@ -593,15 +593,32 @@ function presetUrl(slug?:string){
 function showGallery(){
   history.replaceState({neonGallery:true},'');
   const ticket=++navigation;
-  el('resume-draft').hidden=true;
-  void readDraft().then(draft=>{
-    if(ticket!==navigation || !draft)return;
-    el('resume-draft').hidden=false;
-    el('resume-draft').onclick=()=>{
-      history.pushState({neonDraft:draft.id},'',presetUrl(draft.slug));
-      open(draft.state.project,draft);
-    };
-  }).catch(()=>{});
+  const saved=el('saved-gallery');
+  saved.replaceChildren();
+  el('saved-section').hidden=true;
+  el('presets-heading').hidden=true;
+  void listDrafts().then(drafts=>{
+    if(ticket!==navigation || !drafts.length)return;
+    const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+    for(const draft of drafts){
+      const sign=draft.state.project;
+      const card=document.createElement('button');
+      card.type='button';
+      fillGalleryCard(card,sign,sign.name,dateFormat.format(draft.updated),true);
+      card.onclick=async()=>{
+        const currentDraft=await readDraft(draft.id).catch(()=>undefined);
+        if(ticket!==navigation)return;
+        if(!currentDraft){el('gallery-status').textContent='This saved sign could not be opened.';return}
+        history.pushState({neonDraft:currentDraft.id},'',presetUrl(currentDraft.slug));
+        open(currentDraft.state.project,currentDraft);
+      };
+      saved.append(card);
+    }
+    el('saved-section').hidden=false;
+    el('presets-heading').hidden=false;
+  }).catch(()=>{
+    if(ticket===navigation)el('gallery-status').textContent='Locally saved signs could not be loaded.';
+  });
 
   document.body.classList.remove('editing');
   el('title').textContent='Gallery';
@@ -629,10 +646,7 @@ async function openFromUrl(){
   else showGallery();
 }
 
-for(const preset of presets){
-  const project=preset.create();
-  const card=document.createElement('a');
-  card.href=presetUrl(preset.slug).href;
+function fillGalleryCard(card:HTMLElement,project:Project,name:string,description:string,fit=false){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');
   svg.setAttribute('aria-hidden','true');
@@ -640,21 +654,39 @@ for(const preset of presets){
     svg.style.backgroundImage='linear-gradient(#07120b77,#07120b77),url("'+materialUrl('plants')+'")';
     svg.style.backgroundSize='cover';
   }
-  for(const t of project.tubes){
-    const path=document.createElementNS(svg.namespaceURI,'polyline');
-    path.setAttribute('points',t.points.map(([x,y])=>x+','+-y).join(' '));
-    path.setAttribute('fill','none');
-    path.setAttribute('stroke',t.color);
-    path.setAttribute('stroke-width',String(2*t.radius));
-    path.setAttribute('stroke-linecap','round');
-    path.setAttribute('stroke-linejoin','round');
-    svg.append(path);
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const tube of project.tubes){
+    for(const t of displayTubes(tube)){
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      const rings=[t.points,...(t.holes ?? [])];
+      path.setAttribute('d',rings.map(points=>points.map(([x,y],i)=>{
+        left=Math.min(left,x-t.radius);right=Math.max(right,x+t.radius);
+        top=Math.min(top,-y-t.radius);bottom=Math.max(bottom,-y+t.radius);
+        return (i?'L':'M')+x+' '+(-y);
+      }).join(' ')+(t.holes?'Z':'')).join(' '));
+      path.setAttribute('fill',t.holes?t.color:'none');
+      path.setAttribute('fill-rule','evenodd');
+      path.setAttribute('stroke',t.holes?'none':t.color);
+      path.setAttribute('stroke-width',String(2*t.radius));
+      path.setAttribute('stroke-linecap','round');
+      path.setAttribute('stroke-linejoin','round');
+      svg.append(path);
+    }
+  }
+  if(fit && Number.isFinite(left)){
+    const pad=Math.max(.08,Math.max(right-left,bottom-top)*.08);
+    svg.setAttribute('viewBox',[left-pad,top-pad,right-left+2*pad,bottom-top+2*pad].join(' '));
   }
   const title=document.createElement('strong');
-  title.textContent=preset.name;
+  title.textContent=name;
   const desc=document.createElement('small');
-  desc.textContent=preset.description;
+  desc.textContent=description;
   card.append(svg,title,desc);
+}
+for(const preset of presets){
+  const card=document.createElement('a');
+  card.href=presetUrl(preset.slug).href;
+  fillGalleryCard(card,preset.create(),preset.name,preset.description);
   card.onclick=event=>{
     if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
     event.preventDefault();

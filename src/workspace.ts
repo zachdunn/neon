@@ -12,7 +12,7 @@ export const workspace=`${editorIcons}
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
 <button class="solid" popovertarget="exports">Export</button></div></header>
-<input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><button id="resume-draft" hidden>Resume last sign</button><div class="gallery" id="gallery"></div></section>
+<input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home"><div class="gallery-heading"><h2>Choose a sign.</h2><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button></div><small role="status" id="gallery-status"></small><section id="saved-section" aria-labelledby="saved-heading" hidden><h3 id="saved-heading">Your saved signs</h3><div class="gallery" id="saved-gallery"></div></section><h3 id="presets-heading" hidden>Starter signs</h3><div class="gallery" id="gallery"></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
 <div id="render"></div><span id="performance-metrics" hidden></span><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
 <div id="compass" role="group" aria-label="Camera orientation" title="Drag to orbit · Click an axis to snap">
@@ -48,8 +48,8 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
 <div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
 <dialog id="new-dialog" aria-labelledby="new-heading"><form method="dialog">
-<h2 id="new-heading">Start a new sign?</h2><p>This clears the current sign, scene settings, and undo history.</p>
-<div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Clear and start fresh</button></div>
+<h2 id="new-heading">Start a new sign?</h2><p>Start with a blank canvas and fresh scene settings. Your saved signs are available in the gallery.</p>
+<div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Start new sign</button></div>
 </form></dialog>
 <dialog id="text-dialog" aria-labelledby="text-title"><form id="text-form">
 <label id="text-title" for="sign-text">Sign text</label>

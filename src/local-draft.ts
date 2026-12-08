@@ -49,3 +49,12 @@ export async function readDraft(id?:string){
     }
   });
 }
+
+export async function listDrafts(){
+  const db=await database();
+  return new Promise<Draft[]>((resolve,reject)=>{
+    const request=db.transaction('drafts').objectStore('drafts').index('updated').getAll();
+    request.onsuccess=()=>resolve(request.result.reverse());
+    request.onerror=()=>reject(request.error);
+  });
+}
