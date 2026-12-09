@@ -1,12 +1,12 @@
-import type {Curve, Vector3} from 'three';
+import type { Curve, Vector3 } from 'three';
 
 // Estimate density from the finished tube's arc length, so adding control points
 // to a drawing or importing a finely sampled outline doesn't add hardware.
 export function bracketPositions(path: Curve<Vector3>, closed: boolean): Vector3[] {
   const length = path.getLength();
   if (!(length > 0)) return [];
-  const count = Math.min(10, Math.max(length < .36 ? 1 : 2, Math.round(length / 1.55)));
-  if (count === 1) return [path.getPointAt(.5)];
+  const count = Math.min(10, Math.max(length < 0.36 ? 1 : 2, Math.round(length / 1.55)));
+  if (count === 1) return [path.getPointAt(0.5)];
 
   const perBracket = 32;
   const steps = count * perBracket;
@@ -19,8 +19,8 @@ export function bracketPositions(path: Curve<Vector3>, closed: boolean): Vector3
     let reach = 0;
     for (let r = 1; r <= perBracket / 2; r++) {
       if (!closed && (i - r < 0 || i + r > steps)) break;
-      const arc = 2 * r * length / steps;
-      if (pointAt(i - r).distanceTo(pointAt(i + r)) < arc * .9995) break;
+      const arc = (2 * r * length) / steps;
+      if (pointAt(i - r).distanceTo(pointAt(i + r)) < arc * 0.9995) break;
       reach = r;
     }
     return reach;
@@ -36,12 +36,12 @@ export function bracketPositions(path: Curve<Vector3>, closed: boolean): Vector3
     const positions: number[] = [];
     let score = 0;
     for (let j = 0; j < count; j++) {
-      const center = (j + .5) * perBracket + phase;
+      const center = (j + 0.5) * perBracket + phase;
       let bestLocal = -Infinity;
       let chosen = 0;
       for (let shift = -8; shift <= 8; shift++) {
         const i = (center + shift) % steps;
-        const value = clearance[i] - shift * shift / perBracket;
+        const value = clearance[i] - (shift * shift) / perBracket;
         if (value > bestLocal) {
           bestLocal = value;
           chosen = i;
@@ -55,5 +55,5 @@ export function bracketPositions(path: Curve<Vector3>, closed: boolean): Vector3
       best = positions;
     }
   }
-  return best.map(i => points[i]);
+  return best.map((i) => points[i]);
 }

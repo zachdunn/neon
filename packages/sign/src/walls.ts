@@ -8,7 +8,7 @@ export const surfaces = {
   mahogany: 'Mahogany',
   billboard: 'Billboard',
   plants: 'Plant wall',
-  floating: 'Floating'
+  floating: 'Floating',
 } as const;
 
 export type Surface = keyof typeof surfaces;

@@ -10,7 +10,14 @@
     "build": "pnpm --filter @neon-signs/editor build",
     "build:worker": "pnpm --filter @neon-signs/editor build:worker",
     "preview": "pnpm --filter @neon-signs/editor preview",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0"
   },
   "packageManager": "pnpm@12.28.0"
 }

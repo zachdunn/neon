@@ -5,16 +5,16 @@
   "routes": [
     {
       "pattern": "zachdunn.com/neon",
-      "zone_name": "zachdunn.com"
+      "zone_name": "zachdunn.com",
     },
     {
       "pattern": "zachdunn.com/neon/*",
-      "zone_name": "zachdunn.com"
-    }
+      "zone_name": "zachdunn.com",
+    },
   ],
   "assets": {
     "directory": "./apps/editor/dist-worker",
     "html_handling": "none",
-    "not_found_handling": "404-page"
-  }
+    "not_found_handling": "404-page",
+  },
 }
