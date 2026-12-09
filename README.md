@@ -12,6 +12,26 @@ Choose a card in the gallery and copy the address, or copy the card’s link dir
 
 ![The gallery with four starter signs and a blank canvas](docs/images/gallery.jpg)
 
+## Agent tools (WebMCP)
+
+The editor registers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, so a browser agent can build a sign without clicking through the UI. Browsers without WebMCP skip this. In Chrome, enable `chrome://flags/#enable-webmcp-testing` to try it locally.
+
+| Tool | What it does |
+| --- | --- |
+| `get_sign` | Describe the open sign: wall, lighting and every object with its id and bounds |
+| `open_preset` | Start from a gallery preset |
+| `add_text` | Set a line of lettering in Evening, Hershey or outline style |
+| `add_tube` | Draw a tube through a list of points, open or closed |
+| `import_svg` | Turn SVG markup into neon |
+| `update_objects` | Recolor, resize, brighten or move objects |
+| `delete_objects` | Remove objects |
+| `set_scene` | Rename the sign, pick the wall, switch the power and tune lighting |
+| `undo` | Undo or redo one step |
+| `export_project` / `load_project` | Save and restore the project JSON |
+| `render_image` | Return a JPEG of the current view so the agent can check its work |
+
+Every edit is one undo step and autosaves like a manual edit.
+
 ## Run locally
 
 This project uses [pnpm](https://pnpm.io). The version is pinned in `package.json`, so with [Corepack](https://nodejs.org/api/corepack.html) enabled (`corepack enable`) the right one runs automatically. Node 24 is pinned in `.node-version`.
