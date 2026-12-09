@@ -8,6 +8,18 @@ const range=(label:string,id:string,min:number,max:number,step:number,value:numb
   <label class="range"><span>${label}</span><output for="${id}">${value}</output>
   <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 
+/** A group of radio buttons drawn as tiles. `art` is optional markup above each label. */
+const tiles=(name:string,legend:string,options:{value:string,label:string,detail?:string,art?:string}[],className='')=>`
+  <fieldset class="tiles ${className}" id="${name}"><legend>${legend}</legend>${options.map((o,i)=>`<label class="tile">
+    <input type="radio" name="${name}" value="${o.value}" ${i===0?'checked':''}>${o.art ?? ''}<span class="tile-label">${o.label}</span>${o.detail?`<small>${o.detail}</small>`:''}</label>`).join('')}</fieldset>`;
+
+/** Fit a width:height frame inside the tile's 56 × 40 art box. */
+export const frameStyle=(width:number,height:number)=>{
+  const scale=Math.min(56/width,40/height);
+  return `width:${Math.round(width*scale)}px;height:${Math.round(height*scale)}px`;
+};
+const frame=(width:number,height:number,id='')=>`<span class="frame-art" aria-hidden="true"><span ${id?`id="${id}" `:''}style="${frameStyle(width,height)}"></span></span>`;
+
 export const workspace=`${editorIcons}
 <header><div class="identity"><h1><a id="home-link" href="./" aria-label="Neon home" title="Back to gallery"><svg class="neon-wordmark" viewBox="0 0 100 34" aria-hidden="true" focusable="false"><g transform="translate(8 4) skewX(-12)" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25V3Q2 0 4 3L17 23Q19 26 19 23V1 M43 1H30Q26 1 26 5V21Q26 25 30 25H43 M30 13H40 M67 10V8Q67 1 59 1H57Q49 1 49 9V17Q49 25 57 25H59Q67 25 67 18V14 M74 25V3Q74 0 76 3L89 23Q91 26 91 23V1"/></g></svg></a></h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><button id="title" class="sign-title" title="Rename sign" disabled><span id="title-text"></span>${icon('edit-2')}</button><input id="title-input" class="sign-title-input" maxlength="60" autocomplete="off" aria-label="Sign name" hidden></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
@@ -43,12 +55,14 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <label><input id="show-metrics" type="checkbox"> Show performance metrics</label>
 <h3>Layers</h3><div class="layers" id="layers"></div></aside></div>
 <section class="popover animation" id="animation-menu" popover><h2>Animation</h2>
-<label>Effect<select id="anim-preset">${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+${tiles('anim-preset','Effect',animationPresets.map(p=>({value:p.id,label:p.name,art:`<span class="effect-art effect-${p.id}" aria-hidden="true"><i></i><i></i><i></i></span>`})),'effects')}
 <small id="anim-about" class="hint"></small><small id="anim-mixed" class="hint" hidden>Some objects run their own effect. Change it in each object's settings.</small>
 ${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','anim-amount',0,1,.05,.8)}
 <div class="anim-actions"><button id="anim-shuffle" title="Pick different parts and moments">Shuffle</button><button id="anim-play" aria-pressed="true" title="Pause or play the preview">Pause</button></div>
 <button id="anim-video" class="solid">Export video…</button></section>
-<section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="video">Video · MP4 or GIF</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
+<section class="popover export-menu" id="exports" popover><h2>Export</h2><div class="export-grid">
+${[['png','image','Image','PNG of this view'],['video','film','Video','MP4 or GIF loop'],['glb','box','3D model','GLB for 3D apps'],['json','file-text','Project','JSON to open again']].map(([id,glyph,label,detail])=>`<button id="${id}" class="export-tile">${icon(glyph)}<span class="tile-label">${label}</span><small>${detail}</small></button>`).join('')}
+</div></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label>Animation<select id="object-effect"><option value="">Same as sign</option>${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
@@ -60,9 +74,9 @@ ${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','ani
 </form></dialog>
 <dialog id="video-dialog" aria-labelledby="video-heading"><form id="video-form">
 <h2 id="video-heading">Export video</h2><p id="video-note"></p>
-<label class="field">Format<select id="video-format"><option value="mp4">MP4 video</option><option value="gif">Animated GIF</option></select></label>
-<label class="field">Size<select id="video-size"><option value="view">Match the view</option><option value="1080x1080">Square · 1080 × 1080</option><option value="1080x1920">Story · 1080 × 1920</option><option value="1920x1080">Landscape · 1920 × 1080</option></select></label>
-<label class="field" id="video-repeats-row">Length<select id="video-repeats"><option value="1">One loop</option><option value="2">Two loops</option><option value="3">Three loops</option></select></label>
+${tiles('video-format','Format',[{value:'mp4',label:'MP4',detail:'Smooth, full color'},{value:'gif',label:'GIF',detail:'Plays anywhere'}],'formats')}
+${tiles('video-size','Size',[{value:'view',label:'View',detail:'As you see it',art:frame(16,10,'view-frame')},{value:'1080x1080',label:'Square',detail:'1080 × 1080',art:frame(1,1)},{value:'1080x1920',label:'Story',detail:'1080 × 1920',art:frame(9,16)},{value:'1920x1080',label:'Wide',detail:'1920 × 1080',art:frame(16,9)}],'sizes')}
+<div id="video-repeats-row">${tiles('video-repeats','Length',[{value:'1',label:'1 loop'},{value:'2',label:'2 loops'},{value:'3',label:'3 loops'}],'segmented')}</div>
 <progress id="video-progress" max="1" value="0" hidden></progress><small id="video-status" role="status"></small>
 <div class="text-actions"><button type="button" id="video-cancel">Cancel</button><button class="solid" type="submit" id="video-start">Export</button></div></form></dialog>
 <dialog id="text-dialog" aria-labelledby="text-title"><form id="text-form">

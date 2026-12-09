@@ -14,7 +14,7 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {bracketPositions} from './bracket-placement';
 import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
-import {workspace} from './workspace';
+import {workspace,frameStyle} from './workspace';
 import {bindZoom} from './zoom';
 import {renderLayers} from './layers';
 import {crossingObjects} from './marquee';
@@ -28,6 +28,12 @@ app.innerHTML=workspace;
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const input=(id:string)=>el<HTMLInputElement>(id);
 const num=(id:string)=>Number(input(id).value);
+/** The checked value of a group of radio tiles. */
+const choice=(name:string)=>document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '';
+const setChoice=(name:string,value:string)=>{
+  const option=document.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+  if(option)option.checked=true;
+};
 let project:Project=presets[0].create(),selected:string|null=null,mode='orbit',powered=true;
 let renderer:THREE.WebGLRenderer,composer:EffectComposer,bloom:UnrealBloomPass,scene:THREE.Scene,camera:THREE.PerspectiveCamera,controls:OrbitControls,group:THREE.Group,lights:THREE.Group,wallMesh:THREE.Mesh;
 let billboardFrame:THREE.Group|undefined;
@@ -1030,7 +1036,7 @@ el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el(
 function syncAnimationControls(){
   const a=project.animation ?? defaultAnimation('steady');
   const on=animates(project);
-  el<HTMLSelectElement>('anim-preset').value=a.preset;
+  setChoice('anim-preset',a.preset);
   input('anim-period').value=String(a.period);
   input('anim-amount').value=String(a.amount);
   values();
@@ -1065,8 +1071,8 @@ function setObjectEffect(effect:AnimationPreset|''){
 el<HTMLSelectElement>('object-effect').onchange=()=>{
   setObjectEffect(el<HTMLSelectElement>('object-effect').value as AnimationPreset|'');recordEdit();
 };
-el<HTMLSelectElement>('anim-preset').onchange=()=>{
-  const preset=el<HTMLSelectElement>('anim-preset').value as Animation['preset'];
+el('anim-preset').onchange=()=>{
+  const preset=choice('anim-preset') as Animation['preset'];
   if(preset!=='steady')previewPlaying=true;
   setAnimation({preset});recordEdit();
 };
@@ -1398,7 +1404,7 @@ function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T,time:number|null=null
   }
 }
 el('png').onclick=()=>{
-  renderStill(canvas=>canvas.toBlob(blob=>{if(blob)save(blob,'neon.png')}));
+  renderStill(canvas=>canvas.toBlob(blob=>{if(blob)save(blob,fileName('png'))}));
 };
 // Render the loop offline at an exact size and frame rate. Matching the view
 // keeps what the stage shows; a fixed size frames the sign with some margin.
@@ -1530,15 +1536,17 @@ const videoDialog=el<HTMLDialogElement>('video-dialog');
 let videoAbort:AbortController|null=null;
 function openVideoDialog(){
   el('exports').hidePopover();el('animation-menu').hidePopover();
-  const format=el<HTMLSelectElement>('video-format');
-  if(!canEncodeVideo())format.value='gif';
-  (format.options[0] as HTMLOptionElement).disabled=!canEncodeVideo();
+  if(!canEncodeVideo())setChoice('video-format','gif');
+  document.querySelector<HTMLInputElement>('input[name=video-format][value=mp4]')!.disabled=!canEncodeVideo();
+  // Draw the View tile at the stage's own shape.
+  const stage=el('viewport');
+  el('view-frame').style.cssText=frameStyle(Math.max(1,stage.clientWidth),Math.max(1,stage.clientHeight));
   describeVideo();
   el('video-progress').hidden=true;el('video-status').textContent='';
   videoDialog.showModal();
 }
 function describeVideo(){
-  const gif=el<HTMLSelectElement>('video-format').value==='gif';
+  const gif=choice('video-format')==='gif';
   const period=project.animation?.period ?? defaultAnimation().period;
   el('video-repeats-row').hidden=gif;
   el('video-note').textContent=!animates(project)?'This sign isn’t animated, so the video holds still. Choose an effect under Animate first.':
@@ -1560,8 +1568,8 @@ el('video-form').onsubmit=async event=>{
   el('video-status').textContent='Rendering…';
   try{
     const video=await exportVideo({
-      format:el<HTMLSelectElement>('video-format').value==='gif'?'gif':'mp4',
-      size:el<HTMLSelectElement>('video-size').value,repeats:num('video-repeats'),signal:videoAbort.signal,
+      format:choice('video-format')==='gif'?'gif':'mp4',
+      size:choice('video-size'),repeats:Number(choice('video-repeats')),signal:videoAbort.signal,
       progress:done=>{progressBar.value=done}
     });
     save(video.blob,fileName(video.extension));
@@ -1572,8 +1580,8 @@ el('video-form').onsubmit=async event=>{
     videoAbort=null;start.disabled=false;progressBar.hidden=true;
   }
 };
-el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');
-el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),'neon.glb')},e=>{el('status').textContent=String(e)},{binary:true})};
+el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),fileName('json'));
+el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),fileName('glb'))},e=>{el('status').textContent=String(e)},{binary:true})};
 
 registerWebMcp({
   ensureEditor:()=>{if(el('editor').hidden)startFresh()},
