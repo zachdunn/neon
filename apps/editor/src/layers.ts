@@ -4,8 +4,21 @@ type Layer = { id: string; label: string; color: string; children: Map<string, L
 export const groupLabel = (t: Tube, id: string) =>
   t.textGroup?.id === id ? t.textGroup.label : 'Group';
 
+/** Freehand tubes all share one name, so number them to tell them apart. */
+function layerNames(tubes: Tube[]) {
+  const names = new Map<string, string>();
+  let count = 0;
+  for (const t of tubes) {
+    const id = t.groupId ?? t.id;
+    if (names.has(id)) continue;
+    names.set(id, t.name === 'Freehand tube' ? `Tube ${++count}` : t.name);
+  }
+  return names;
+}
+
 function layerTree(tubes: Tube[]) {
   const roots = new Map<string, Layer>();
+  const names = layerNames(tubes);
   for (const t of tubes) {
     let siblings = roots;
     for (const id of (t.groups ?? []).slice().reverse()) {
@@ -15,7 +28,7 @@ function layerTree(tubes: Tube[]) {
     }
     const id = t.groupId ?? t.id;
     if (!siblings.has(id))
-      siblings.set(id, { id, label: t.name, color: t.color, children: new Map() });
+      siblings.set(id, { id, label: names.get(id) ?? t.name, color: t.color, children: new Map() });
   }
   return roots;
 }
@@ -40,8 +53,10 @@ export function renderLayers(
         row = document.createElement('div');
       const name = document.createElement(nested ? 'span' : 'button');
       name.className = 'layer-name';
-      name.textContent = layer.label;
-      name.style.color = layer.color;
+      const dot = document.createElement('i');
+      dot.className = 'layer-dot';
+      dot.style.setProperty('--c', layer.color);
+      name.append(dot, layer.label);
       if (name instanceof HTMLButtonElement) {
         name.setAttribute('aria-pressed', String(selected.has(layer.id)));
         name.onclick = (e) => select(layer.id, e.shiftKey || e.metaKey || e.ctrlKey);

@@ -39,6 +39,7 @@ import {
   matchingTubeStyle,
   scenePresets,
   matchingScene,
+  type ScenePreset,
   defaultLighting,
   type Lighting,
   type Starter,
@@ -87,6 +88,8 @@ const setChoice = (name: string, value: string) => {
   );
   if (option) option.checked = true;
 };
+/** The scene preset last matched, so edits can be reset to it. */
+let lastScene: ScenePreset | undefined;
 let project: Project = presets[0].create(),
   selected: string | null = null,
   mode = 'orbit',
@@ -839,6 +842,23 @@ sceneToggle.onclick = () => setSceneOpen(scenePanel.inert);
 const savedScene = localStorage.getItem('neon-scene');
 setSceneOpen(savedScene ? savedScene === 'open' : !matchMedia('(max-width: 720px)').matches, false);
 
+// Layers are optional: everything they do also works by clicking the sign.
+// The list stays closed until someone asks for it, then remembers the choice.
+const layersPanel = el('layers-panel');
+const layersToggle = el('layers-toggle');
+function setLayersOpen(open: boolean, remember = true) {
+  layersPanel.hidden = !open;
+  layersToggle.setAttribute('aria-expanded', String(open));
+  layersToggle.title = open ? 'Hide layers' : 'Show layers';
+  if (remember) localStorage.setItem('neon-layers', open ? 'open' : 'closed');
+}
+layersToggle.onclick = () => setLayersOpen(layersToggle.getAttribute('aria-expanded') !== 'true');
+el('layers-close').onclick = () => {
+  setLayersOpen(false);
+  layersToggle.focus();
+};
+setLayersOpen(localStorage.getItem('neon-layers') === 'open', false);
+
 const metricsToggle = input('show-metrics');
 const metrics = el('performance-metrics');
 metricsToggle.checked = localStorage.getItem('neon-performance') === 'on';
@@ -1091,6 +1111,7 @@ function sync() {
     },
     ungroupLayer,
   );
+  el('layers-empty').hidden = project.tubes.length > 0;
   el<HTMLButtonElement>('delete').disabled = !t && !many;
   el<HTMLButtonElement>('duplicate').disabled = !t && !many;
   values();
@@ -1153,6 +1174,7 @@ function open(p: Project, draft?: Draft) {
   }
   multiIds.clear();
   project = p;
+  lastScene = undefined;
   selected = null;
   edits.length = 0;
   cursor = -1;
@@ -1772,7 +1794,22 @@ function syncScenePreset() {
   const match = matchingScene(project.wall, lighting());
   for (const option of document.querySelectorAll<HTMLInputElement>('input[name="scene-preset"]'))
     option.checked = option.value === match?.id;
+  if (match) lastScene = match;
+  el('wall-name').textContent = surfaces[project.wall];
+  el('custom-summary').textContent = match ? '' : lastScene ? 'Edited' : 'Custom';
+  const reset = el('scene-reset');
+  reset.hidden = !!match || !lastScene;
+  reset.textContent = lastScene ? 'Reset to ' + lastScene.name : '';
 }
+el('scene-reset').onclick = () => {
+  if (!lastScene) return;
+  project.wall = lastScene.wall;
+  setLighting(lastScene.lighting);
+  sync();
+  rebuild();
+  revealWhenReady();
+  recordEdit();
+};
 el('scene-preset').onchange = () => {
   const preset = scenePresets.find((s) => s.id === choice('scene-preset'));
   if (!preset) return;

@@ -114,7 +114,7 @@ const helpDialog = `<dialog id="help-dialog" aria-labelledby="help-heading"><for
 <h3>Tools</h3>
 <dl class="agent-tools">${agentTools.map(([name, about]) => `<div><dt><code>${name}</code></dt><dd>${about}</dd></div>`).join('')}</dl>
 <p class="hint">Each tool call is one undo step and saves like a manual edit.</p>
-</section></form></dialog>`;
+</section><label class="help-setting"><input id="show-metrics" type="checkbox"> Show performance metrics</label></form></dialog>`;
 
 export const workspace = `${editorIcons}
 <header><div class="identity"><h1><a id="home-link" href="./" aria-label="Neon home" title="Back to gallery"><svg class="neon-wordmark" viewBox="0 0 100 34" aria-hidden="true" focusable="false"><g transform="translate(8 4) skewX(-12)" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25V3Q2 0 4 3L17 23Q19 26 19 23V1 M43 1H30Q26 1 26 5V21Q26 25 30 25H43 M30 13H40 M67 10V8Q67 1 59 1H57Q49 1 49 9V17Q49 25 57 25H59Q67 25 67 18V14 M74 25V3Q74 0 76 3L89 23Q91 26 91 23V1"/></g></svg></a></h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><button id="title" class="sign-title" title="Rename sign" disabled><span id="title-text"></span>${icon('edit-2')}</button><input id="title-input" class="sign-title-input" maxlength="60" autocomplete="off" aria-label="Sign name" hidden></div>
@@ -134,7 +134,8 @@ export const workspace = `${editorIcons}
   <button id="axis-z" title="Front or back view" aria-label="Front or back view">Z</button>
   <button id="angled" title="Drag to orbit · Click for three-quarter view">Perspective</button>
 </div>
-<div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom">${icon('maximize')}Reset view</button></div>
+<div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom" aria-label="Reset view">${icon('maximize')}<span>Reset view</span></button><button id="layers-toggle" title="Show layers" aria-label="Layers" aria-controls="layers-panel" aria-expanded="false">${icon('layers')}<span>Layers</span></button></div>
+<aside id="layers-panel" aria-labelledby="layers-heading" hidden><div class="layers-top"><h2 id="layers-heading">Layers</h2><button id="layers-close" aria-label="Close layers" title="Close layers">×</button></div><div class="layers" id="layers"></div><p id="layers-empty" class="hint" hidden>Nothing here yet. Draw a tube or add text to start.</p></aside>
 <div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="animate" popovertarget="animation-menu" title="Animate the sign">${icon('zap')}<span id="animate-label">Animate</span></button><button id="power">${icon('power')}Power</button></div>
 <nav class="tools" aria-label="Editor tools"><button id="orbit" title="Drag to orbit in Light view (Esc)">${icon('globe')}Orbit</button><button id="select" title="Select an item or drag across items to select them · Shift- or ⌘-click to add or remove · ⌘A selects all">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="object-bar" hidden><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
@@ -148,24 +149,24 @@ ${tiles(
     value: s.id,
     label: s.name,
     art: sceneArt(s),
-    title: capitalize(s.about),
+    detail: capitalize(s.about),
   })),
   'scene-presets',
   false,
-)}<fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
+)}<details class="customize" id="scene-custom"><summary><span>Customize</span><small id="custom-summary"></small>${icon('chevron-right')}</summary><div class="customize-body">
+<fieldset class="wall-picker" id="wall"><legend>Wall <small id="wall-name"></small></legend>
 ${(Object.keys(surfaces) as Surface[])
   .map(
-    (surface) => `<label class="wall-choice">
+    (surface) => `<label class="wall-choice" title="${surfaces[surface]}">
   <input type="radio" name="wall" value="${surface}" id="wall-${surface}">
   <span class="wall-sample" aria-hidden="true">${surface === 'floating' ? '' : `<img alt="" src="${materialUrl(surface)}">`}</span>
-  <span>${surfaces[surface]}</span></label>`,
+  <span class="sr-only">${surfaces[surface]}</span></label>`,
   )
   .join('')}
 </fieldset>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap', 'gap', 0.12, 0.7, 0.02, 0.22)}${range('Bloom', 'bloom', 0, 2, 0.05, 0.65)}${range('Room light', 'room', 0, 1, 0.02, 0.22)}${range('Exposure', 'exposure', 0.4, 2, 0.05, 1)}${range('Light spill', 'spill', 0, 2, 0.05, 1)}
-<label><input id="show-metrics" type="checkbox"> Show performance metrics</label>
-<h3>Layers</h3><div class="layers" id="layers"></div></aside></div>
+<button id="scene-reset" hidden></button></div></details></aside></div>
 <section class="popover animation" id="animation-menu" popover><h2>Animation</h2>
 ${tiles(
   'anim-preset',
