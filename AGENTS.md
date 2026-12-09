@@ -16,10 +16,12 @@ Use pnpm. The version is pinned in `package.json` (`corepack enable` picks it up
 - `pnpm install`
 - `pnpm dev`: run the editor locally
 - `pnpm typecheck`: type-check every package
+- `pnpm lint`: lint with Oxlint (`.oxlintrc.json`); warnings fail too
+- `pnpm format`: format with Oxfmt (`.oxfmtrc.json`); `pnpm format:check` checks without writing
 - `pnpm build:worker`: production build into `apps/editor/dist-worker`
 - `node apps/editor/scripts/render-starters.mjs <dev server url>`: re-render the starter signs' gallery stills and loops into `apps/editor/public/previews`. Run it after changing a starter preset. It needs `pnpm dev` running, Playwright with Chromium, and ffmpeg.
 
-Run `pnpm typecheck` and `pnpm build` before you open a pull request. CI runs both.
+Run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm build` before you open a pull request. CI runs all four, plus `pnpm build:worker`.
 
 ## Deployment
 
