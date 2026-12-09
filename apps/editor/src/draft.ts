@@ -1,5 +1,5 @@
 import {contourHandles,dragContour} from './contour-handles';
-import {displayTubes,selectionId,offsetGeometry,tubePath,type Tube,type Point} from '@neon/sign';
+import {displayTubes,selectionId,offsetGeometry,tubePath,type Tube,type Point} from '@neon-signs/sign';
 import {draftHit} from './draft-hit';
 
 type Hooks={

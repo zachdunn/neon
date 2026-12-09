@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type {Tube} from '@neon/sign';
+import type {Tube} from '@neon-signs/sign';
 
 // Integrate the light reaching the wall along each straight piece of a curved tube.
 export class WallLight {

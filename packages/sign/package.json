@@ -1,5 +1,5 @@
 {
-  "name": "@neon/sign",
+  "name": "@neon-signs/sign",
   "private": true,
   "description": "Neon sign model: tubes, lettering, tube paths, SVG import and presets.",
   "license": "MIT",

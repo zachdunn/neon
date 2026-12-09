@@ -1,15 +1,15 @@
 {
-  "name": "neon",
+  "name": "neon-signs",
   "private": true,
   "description": "Design a neon sign in the browser and see how it lights the wall.",
   "license": "MIT",
   "repository": "github:zachdunn/neon",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @neon/editor dev",
-    "build": "pnpm --filter @neon/editor build",
-    "build:worker": "pnpm --filter @neon/editor build:worker",
-    "preview": "pnpm --filter @neon/editor preview",
+    "dev": "pnpm --filter @neon-signs/editor dev",
+    "build": "pnpm --filter @neon-signs/editor build",
+    "build:worker": "pnpm --filter @neon-signs/editor build:worker",
+    "preview": "pnpm --filter @neon-signs/editor preview",
     "typecheck": "pnpm -r typecheck"
   },
   "packageManager": "pnpm@12.28.0"
