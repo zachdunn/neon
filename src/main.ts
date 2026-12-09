@@ -24,6 +24,7 @@ import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
 import {lettering,type LetterStyle} from './lettering';
+import {registerWebMcp} from './webmcp';
 import './style.css';
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=workspace;
@@ -217,7 +218,7 @@ function recordEdit(persist=true){
 }
 function stepHistory(direction:number){
   const next=cursor+direction;
-  if(next<0 || next>=edits.length)return;
+  if(next<0 || next>=edits.length)return false;
   cursor=next;
   const {state,selection,multi}=edits[cursor];
   project=structuredClone(state.project);
@@ -233,6 +234,7 @@ function stepHistory(direction:number){
   el('power').setAttribute('aria-pressed',String(powered));
   sceneControls.forEach((id,i)=>input(id).value=state.settings[i]);
   sync();rebuild();updateHistoryButtons();autosave(state);
+  return true;
 }
 function dispose(g:THREE.Group){for(const child of [...g.children]){child.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose())}});g.remove(child)}}
 const selectionFrame=el('selection-frame');
@@ -1012,4 +1014,55 @@ el('png').onclick=()=>{
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');
 el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),'neon.glb')},e=>{el('status').textContent=String(e)},{binary:true})};
 
+registerWebMcp({
+  ensureEditor:()=>{if(el('editor').hidden)startFresh()},
+  editing:()=>!el('editor').hidden,
+  project:()=>project,
+  brush:()=>({...brush}),
+  powered:()=>powered,
+  setPowered:on=>{powered=on;el('power').setAttribute('aria-pressed',String(on))},
+  scene:()=>Object.fromEntries(sceneControls.map(id=>[id,num(id)])) as Record<typeof sceneControls[number],number>,
+  setScene:(id,value)=>{input(id).value=String(value)},
+  commit:select=>{
+    if(select){
+      multiIds.clear();
+      selected=select.length===1?select[0]:null;
+      if(select.length>1)for(const id of select)multiIds.add(id);
+      setMode(select.length?'select':shaping?'select':'orbit');
+    }
+    sync();rebuild();recordEdit();
+  },
+  openPreset:slug=>{
+    const preset=presets.find(item=>item.slug===slug)!;
+    history.pushState(null,'',presetUrl(slug));
+    open(preset.create());
+  },
+  load:p=>{
+    history.pushState(null,'',presetUrl());
+    open(p);
+    autosave(edits[cursor].state);
+  },
+  undo:()=>stepHistory(-1),
+  redo:()=>stepHistory(1),
+  snapshot:maxSide=>new Promise((resolve,reject)=>{
+    if(!renderer){reject(new Error('3D renderer unavailable.'));return}
+    const size=renderer.getSize(new THREE.Vector2());
+    const resize=(width:number,height:number)=>{
+      renderer.setSize(width,height);composer.setSize(width,height);
+      camera.aspect=width/height;camera.updateProjectionMatrix();
+    };
+    try{
+      // The Shape view hides the 3D canvas, so render at the stage size as the PNG export does.
+      if(shaping)resize(el('viewport').clientWidth,el('viewport').clientHeight);
+      composer.render();
+      const source=renderer.domElement;
+      const scale=Math.min(1,maxSide/Math.max(source.width,source.height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+      canvas.getContext('2d')!.drawImage(source,0,0,canvas.width,canvas.height);
+      resolve(canvas.toDataURL('image/jpeg',.85));
+    }catch(error){reject(error)}
+    finally{if(shaping)resize(size.x,size.y)}
+  })
+});
 openFromUrl();
