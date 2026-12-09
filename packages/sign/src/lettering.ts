@@ -42,20 +42,49 @@ function glyphFor(char: string, style: LetterStyle): Glyph {
   return { advance: glyph.ha / outlineFont.data.resolution, strokes };
 }
 
-export function lettering(
-  text: string,
-  brush: Pick<Tube, 'color' | 'radius' | 'emission' | 'depth'>,
-  style: LetterStyle = 'outline',
-) {
-  const contours: { name: string; groupId: string; points: Point[] }[] = [];
+export type LetterGlyph = {
+  char: string;
+  /** Left and right edges of the glyph's advance, in sign units after centering. */
+  start: number;
+  end: number;
+  /** The style has no glyph for this character, so it was left as a gap. */
+  missing?: boolean;
+};
+export type LetterLayout = {
+  glyphs: LetterGlyph[];
+  /** Ink bounds of the strokes, in sign units after centering. */
+  top: number;
+  /** Sign units per font unit. */
+  scale: number;
+  bottom: number;
+  contours: { name: string; groupId: string; points: Point[] }[];
+};
+
+/**
+ * Lay out `text` exactly as `lettering` does: centered on the origin and
+ * scaled to fit. With `gaps`, characters the style lacks leave a blank space
+ * instead of throwing, so a live editor can keep typing through them.
+ */
+export function letterLayout(text: string, style: LetterStyle, gaps = false): LetterLayout {
+  const raw: { name: string; groupId: string; points: Point[] }[] = [];
+  const spans: Omit<LetterGlyph, 'start' | 'end'>[] = [];
+  const edges: number[] = [0];
   let offset = 0,
     left = Infinity,
     right = -Infinity,
     top = -Infinity,
     bottom = Infinity;
-  for (const char of text.trim().normalize('NFC')) {
+  for (const char of text.normalize('NFC')) {
     const groupId = crypto.randomUUID();
-    const glyph = glyphFor(char, style);
+    let glyph: Glyph;
+    let missing = false;
+    try {
+      glyph = glyphFor(char, style);
+    } catch (error) {
+      if (!gaps) throw error;
+      glyph = { advance: 0.5, strokes: [] };
+      missing = true;
+    }
     for (const stroke of glyph.strokes) {
       if (stroke.length < 2) continue;
       const points = stroke.map(([x, y]): Point => [x + offset, y]);
@@ -65,22 +94,51 @@ export function lettering(
         top = Math.max(top, y);
         bottom = Math.min(bottom, y);
       }
-      contours.push({ name: char, groupId, points });
+      raw.push({ name: char, groupId, points });
     }
+    spans.push(missing ? { char, missing } : { char });
     offset += glyph.advance;
+    edges.push(offset);
   }
-  const textGroup = { id: crypto.randomUUID(), label: text.trim() };
+  // Text with no ink (spaces, or only missing glyphs) still needs a frame.
+  if (left > right) {
+    left = 0;
+    right = Math.max(offset, 0.001);
+    top = 0.7;
+    bottom = 0;
+  }
   const scale = Math.min(style === 'outline' ? 0.95 : 1.45, 4.2 / (right - left));
-  return contours.map(({ name, groupId, points }) => ({
-    ...tube(
+  const cx = (left + right) / 2,
+    cy = (top + bottom) / 2;
+  const x = (v: number) => (v - cx) * scale;
+  return {
+    glyphs: spans.map((span, i) => ({ ...span, start: x(edges[i]), end: x(edges[i + 1]) })),
+    top: (top - cy) * scale,
+    scale,
+    bottom: (bottom - cy) * scale,
+    contours: raw.map(({ name, groupId, points }) => ({
       name,
-      points.map(([x, y]) => [(x - (left + right) / 2) * scale, (y - (top + bottom) / 2) * scale]),
-      brush.color,
-    ),
+      groupId,
+      points: points.map(([px, py]): Point => [x(px), (py - cy) * scale]),
+    })),
+  };
+}
+
+export function lettering(
+  text: string,
+  brush: Pick<Tube, 'color' | 'radius' | 'emission' | 'depth'>,
+  style: LetterStyle = 'outline',
+  options: { gaps?: boolean; trim?: boolean } = {},
+) {
+  const label = options.trim === false ? text : text.trim();
+  const layout = letterLayout(label, style, options.gaps);
+  const textGroup = { id: crypto.randomUUID(), label: label.trim(), style };
+  return layout.contours.map(({ name, groupId, points }) => ({
+    ...tube(name, points, brush.color),
     groupId,
     groups: [textGroup.id],
     textGroup,
-    radius: Math.min(brush.radius, scale * (style === 'outline' ? 0.035 : 0.016)),
+    radius: Math.min(brush.radius, layout.scale * (style === 'outline' ? 0.035 : 0.016)),
     emission: brush.emission,
     depth: brush.depth,
   }));

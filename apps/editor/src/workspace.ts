@@ -1,4 +1,5 @@
 import editorIcons from './editor-icons.svg?raw';
+import { htmlInCanvas } from './html-surface';
 import { surfaces, materialUrl, type Surface } from './surfaces';
 import {
   animationPresets,
@@ -77,6 +78,12 @@ const shortcutGroups: [string, [string, string][]][] = [
       [keys(mod, 'G'), 'Group'],
       [keys('Shift', mod, 'G'), 'Ungroup'],
       [keys('Delete'), 'Delete the selection'],
+      ...(htmlInCanvas
+        ? ([['Double-click text or ' + keys('Enter'), 'Retype text on the sign']] as [
+            string,
+            string,
+          ][])
+        : []),
     ],
   ],
   [

@@ -2306,3 +2306,85 @@ dialog .help-setting {
   height: 16px;
   transform: rotate(180deg);
 }
+
+/* Sign text typed in place (HTML-in-Canvas). These elements are drawn into the
+   WebGL scene over the tubes, so the page never shows them directly. Glyphs
+   are invisible and spaced to match the neon; only the caret and selection
+   show, and the scene's bloom makes them glow. */
+.neon-type {
+  box-sizing: border-box;
+  width: max-content;
+  padding: 0;
+  color: transparent;
+  white-space: pre;
+  /* A steady white caret reads as one more lit tube. */
+  caret-color: #fff;
+  caret-animation: manual;
+  outline: none;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+}
+.neon-type::selection,
+.neon-type ::selection {
+  background: color-mix(in srgb, var(--neon, #ff58ad) 30%, transparent);
+  color: transparent;
+}
+.neon-type .missing {
+  color: #ffffffa0;
+  text-decoration: wavy underline #ff6b6b;
+}
+.neon-type:empty::before {
+  content: attr(data-placeholder);
+  display: block;
+  width: 100%;
+  color: #ffffff55;
+  font:
+    500 22px TikTokSans,
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+.neon-type[hidden],
+.neon-type-bar[hidden] {
+  display: none;
+}
+.neon-type-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  color: #f1edf6;
+  font:
+    500 13px TikTokSans,
+    system-ui,
+    sans-serif;
+}
+.neon-type-bar [role='radiogroup'] {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #121016e6;
+  box-shadow: 0 0 0 1px #ffffff1f;
+}
+.neon-type-bar button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.neon-type-bar button[aria-checked='true'] {
+  background: #f1edf6;
+  color: #121016;
+}
+.neon-type-bar small {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #121016b3;
+  font-size: 12px;
+  opacity: 0.85;
+}

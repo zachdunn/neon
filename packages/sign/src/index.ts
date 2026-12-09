@@ -1,6 +1,12 @@
 export * from './model';
 export * from './walls';
-export { lettering, type LetterStyle } from './lettering';
+export {
+  lettering,
+  letterLayout,
+  type LetterStyle,
+  type LetterLayout,
+  type LetterGlyph,
+} from './lettering';
 export { tubePath } from './tube-path';
 export { svgTubes } from './svg-import';
 export { blankProject, presets, type Starter } from './presets';
