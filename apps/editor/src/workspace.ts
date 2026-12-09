@@ -25,11 +25,45 @@ const sceneArt=(s:ScenePreset)=>`<span class="scene-art${s.wall==='floating'?' f
 const capitalize=(text:string)=>text[0].toUpperCase()+text.slice(1);
 const frame=(width:number,height:number,id='')=>`<span class="frame-art" aria-hidden="true"><span ${id?`id="${id}" `:''}style="${frameStyle(width,height)}"></span></span>`;
 
+const mac=/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const mod=mac?'⌘':'Ctrl';
+const keys=(...parts:string[])=>parts.map(part=>`<kbd>${part}</kbd>`).join('');
+const shortcutGroups:[string,[string,string][]][]=[
+  ['Tools',[[keys('V'),'Select'],[keys('D'),'Draw a tube'],[keys('T'),'Add text'],[keys('O'),'Orbit the camera'],[keys('S'),'Switch Light and Shape'],[keys('P'),'Power on or off']]],
+  ['Selection',[['Click','Select an object'],[keys('Shift')+' or '+keys(mod)+' click','Add or remove'],['Drag on empty space','Select everything it crosses'],[keys(mod,'A'),'Select all'],[keys(mod,'G'),'Group'],[keys('Shift',mod,'G'),'Ungroup'],[keys('Delete'),'Delete the selection']]],
+  ['Editing',[[keys(mod,'Z'),'Undo'],[mac?keys('Shift',mod,'Z'):keys('Ctrl','Y'),'Redo'],[keys(mod,'V'),'Paste SVG markup'],[keys('Esc'),'Close the scene panel, then back to Orbit'],[keys('?'),'Show this help']]]
+];
+const agentTools:[string,string][]=[
+  ['get_sign','Read the open sign: wall, lighting and every object'],
+  ['add_text · add_tube · import_svg','Add lettering, a tube through points, or SVG art'],
+  ['update_objects · delete_objects','Recolor, resize, move or remove objects'],
+  ['set_scene · set_animation','Pick the wall and lighting, and animate the sign'],
+  ['render_image','Look at the result, so the agent can check its work'],
+  ['export_video · export_project','Download a loop or the project file']
+];
+const helpDialog=`<dialog id="help-dialog" aria-labelledby="help-heading"><form method="dialog">
+<div class="help-top"><h2 id="help-heading">Help</h2><button value="close" class="help-close" aria-label="Close">×</button></div>
+<div class="help-tabs" role="tablist"><button type="button" role="tab" id="help-tab-keys" aria-controls="help-keys" aria-selected="true">Keyboard shortcuts</button><button type="button" role="tab" id="help-tab-agents" aria-controls="help-agents" aria-selected="false">Use with an agent</button></div>
+<section id="help-keys" role="tabpanel" aria-labelledby="help-tab-keys" class="shortcut-groups">${shortcutGroups.map(([title,rows])=>`<div><h3>${title}</h3><dl>${rows.map(([key,action])=>`<div><dt>${key}</dt><dd>${action}</dd></div>`).join('')}</dl></div>`).join('')}</section>
+<section id="help-agents" role="tabpanel" aria-labelledby="help-tab-agents" class="agent-guide" hidden>
+<p>Neon publishes its editing tools through <a href="https://developer.chrome.com/docs/ai/webmcp" target="_blank" rel="noopener">WebMCP</a>, so an agent running in your browser can build a sign by calling them directly instead of clicking through the interface.</p>
+<p class="agent-status" id="agent-status"></p>
+<ol>
+<li>In Chrome, open <code>chrome://flags/#enable-webmcp-testing</code>, turn on <strong>WebMCP for testing</strong>, and relaunch.</li>
+<li>Reopen Neon. Its tools register as soon as the page loads.</li>
+<li>Ask an agent that supports WebMCP, such as Gemini in Chrome, to make a sign. To call the tools by hand, try the <a href="https://chromewebstore.google.com/detail/model-context-tool-inspec/gbpdfapgefenggkahomfgkhfehlcenpd" target="_blank" rel="noopener">Model Context Tool Inspector</a> extension.</li>
+</ol>
+<p class="agent-prompt">“Make an <em>Open late</em> sign in pink Evening script on the brick wall with a slow flicker, then render it so I can see.”</p>
+<h3>Tools</h3>
+<dl class="agent-tools">${agentTools.map(([name,about])=>`<div><dt><code>${name}</code></dt><dd>${about}</dd></div>`).join('')}</dl>
+<p class="hint">Each tool call is one undo step and saves like a manual edit.</p>
+</section></form></dialog>`;
+
 export const workspace=`${editorIcons}
 <header><div class="identity"><h1><a id="home-link" href="./" aria-label="Neon home" title="Back to gallery"><svg class="neon-wordmark" viewBox="0 0 100 34" aria-hidden="true" focusable="false"><g transform="translate(8 4) skewX(-12)" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25V3Q2 0 4 3L17 23Q19 26 19 23V1 M43 1H30Q26 1 26 5V21Q26 25 30 25H43 M30 13H40 M67 10V8Q67 1 59 1H57Q49 1 49 9V17Q49 25 57 25H59Q67 25 67 18V14 M74 25V3Q74 0 76 3L89 23Q91 26 91 23V1"/></g></svg></a></h1><span class="slash">/</span><button id="back" hidden title="Back to gallery">Gallery</button><button id="title" class="sign-title" title="Rename sign" disabled><span id="title-text"></span>${icon('edit-2')}</button><input id="title-input" class="sign-title-input" maxlength="60" autocomplete="off" aria-label="Sign name" hidden></div>
 <nav class="switch" aria-label="Editor view"><button id="lit" aria-pressed="true">Light</button><button id="shape" aria-pressed="false">Shape</button></nav>
 <div class="actions"><button id="new-sign" title="Start a new sign">New</button><button id="undo" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>${icon('corner-up-left')}</button><button id="redo" aria-label="Redo" title="Redo (⇧⌘Z / Ctrl+Shift+Z)" disabled>${icon('corner-up-right')}</button>
-<button class="solid" popovertarget="exports">Export</button><a class="repo-link" href="https://github.com/zachdunn/neon" target="_blank" rel="noopener" aria-label="Neon on GitHub" title="Neon on GitHub">${icon('github')}</a></div><div class="gallery-actions"><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button><button id="gallery-new" class="solid">New sign</button><a class="repo-link" href="https://github.com/zachdunn/neon" target="_blank" rel="noopener" aria-label="Neon on GitHub" title="Neon on GitHub">${icon('github')}</a></div></header>
+<button class="solid" popovertarget="exports">Export</button><button class="help-button" data-help aria-label="Shortcuts and agent tools" title="Shortcuts and agent tools (?)">?</button><a class="repo-link" href="https://github.com/zachdunn/neon" target="_blank" rel="noopener" aria-label="Neon on GitHub" title="Neon on GitHub">${icon('github')}</a></div><div class="gallery-actions"><button id="gallery-svg" title="Choose, paste, or drop an SVG">Import SVG</button><button id="gallery-new" class="solid">New sign</button><button class="help-button" data-help aria-label="Shortcuts and agent tools" title="Shortcuts and agent tools (?)">?</button><a class="repo-link" href="https://github.com/zachdunn/neon" target="_blank" rel="noopener" aria-label="Neon on GitHub" title="Neon on GitHub">${icon('github')}</a></div></header>
 <input id="svg-file" type="file" accept=".svg,image/svg+xml" hidden><main><section id="home" hidden><section id="resume" class="resume" hidden></section><div class="home-body"><small role="status" id="gallery-status"></small><section id="saved-section" aria-labelledby="saved-heading" hidden><h2 id="saved-heading">Your signs</h2><div class="gallery" id="saved-gallery"></div></section><section aria-labelledby="presets-heading"><h2 id="presets-heading">Starters</h2><div class="gallery" id="gallery"></div></section></div></section>
 <section class="editor" id="editor" hidden><div class="viewport" id="viewport">
 <div id="render"></div><span id="performance-metrics" hidden></span><svg id="draft" viewBox="-3 -2 6 4" aria-label="Shape editing canvas"></svg>
@@ -91,4 +125,4 @@ ${tiles('video-size','Size',[{value:'view',label:'View',detail:'As you see it',a
 <input id="sign-text" maxlength="32" required autocomplete="off" placeholder="After Hours">
 <fieldset class="letter-styles"><legend>Lettering style</legend>
 ${[['evening','Evening Script','Sacramento study'],['hershey','Hershey Script','Single-stroke script'],['outline','Classic Outline','Double-edge lettering']].map(([key,name,detail],i)=>`<label class="letter-choice"><input type="radio" name="letter-style" value="${key}" ${i===0?'checked':''}><span><strong>${name}</strong><small>${detail}</small></span><svg id="preview-${key}" aria-hidden="true"></svg></label>`).join('')}
-</fieldset><small id="text-error" role="status"></small><div class="text-actions"><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit" id="add-text">Add text</button></div></form></dialog></section></main>`;
+</fieldset><small id="text-error" role="status"></small><div class="text-actions"><button type="button" id="cancel-text">Cancel</button><button class="solid" type="submit" id="add-text">Add text</button></div></form></dialog></section></main>${helpDialog}`;

@@ -1324,6 +1324,30 @@ el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)re
  sync();rebuild();recordEdit()};
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
+// Help: keyboard shortcuts and how to drive the editor with an agent.
+const helpDialog=el<HTMLDialogElement>('help-dialog');
+function showHelpTab(agents:boolean){
+  el('help-tab-keys').setAttribute('aria-selected',String(!agents));
+  el('help-tab-agents').setAttribute('aria-selected',String(agents));
+  el('help-keys').hidden=agents;el('help-agents').hidden=!agents;
+}
+function openHelp(agents=false){
+  if(helpDialog.open)return;
+  for(const popover of document.querySelectorAll<HTMLElement>(':popover-open'))popover.hidePopover();
+  showHelpTab(agents);
+  helpDialog.showModal();
+}
+el('help-tab-keys').onclick=()=>showHelpTab(false);
+el('help-tab-agents').onclick=()=>showHelpTab(true);
+for(const button of document.querySelectorAll<HTMLElement>('[data-help]'))button.onclick=()=>openHelp();
+helpDialog.addEventListener('click',event=>{if(event.target===helpDialog)helpDialog.close()});
+document.addEventListener('keydown',event=>{
+  if(event.key!=='?' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || document.querySelector('dialog[open]'))return;
+  const target=event.target;
+  if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color]),select')))return;
+  event.preventDefault();
+  openHelp();
+});
 document.addEventListener('keydown',event=>{
   if(textDialog.open || el('editor').hidden || event.defaultPrevented || event.isComposing || event.altKey)return;
   if(event.key==='Escape' && !event.ctrlKey && !event.metaKey && !document.querySelector('dialog[open],:popover-open')){
@@ -1334,6 +1358,15 @@ document.addEventListener('keydown',event=>{
   const target=event.target;
   if(target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea,input:not([type=range]):not([type=color])')))return;
   if(!event.metaKey && !event.ctrlKey){
+    // Single-key tools, as listed in the help dialog.
+    const tool=!event.shiftKey && !event.repeat && !document.querySelector('dialog[open]')?event.key.toLowerCase():'';
+    const actions:Record<string,()=>void>={
+      v:()=>setMode('select'),d:()=>setMode('draw'),t:()=>setMode('text'),o:activateOrbit,
+      s:()=>setView(!shaping),p:()=>el('power').click()
+    };
+    if(actions[tool] && !(target instanceof Element && target.closest('select'))){
+      event.preventDefault();actions[tool]();return;
+    }
     if((event.key==='Delete' || event.key==='Backspace') && !event.shiftKey && !textDialog.open && (current() || multiIds.size)){
       if(target instanceof Element && target.closest('input,select,textarea'))return;
       event.preventDefault();
@@ -1626,7 +1659,7 @@ el('video-form').onsubmit=async event=>{
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),fileName('json'));
 el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),fileName('glb'))},e=>{el('status').textContent=String(e)},{binary:true})};
 
-registerWebMcp({
+const webMcp=registerWebMcp({
   ensureEditor:()=>{if(el('editor').hidden)startFresh()},
   editing:()=>!el('editor').hidden,
   project:()=>project,
@@ -1675,6 +1708,8 @@ registerWebMcp({
     }catch(error){reject(error)}
   })
 });
+el('agent-status').textContent=webMcp?'WebMCP is on in this browser, and Neon’s tools are ready for an agent.':'This browser doesn’t expose WebMCP yet, so start with step 1.';
+el('agent-status').classList.toggle('ready',webMcp);
 openFromUrl();
 
 // Development only: lets scripts/render-starters.mjs render the open sign's

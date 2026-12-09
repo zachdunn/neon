@@ -449,11 +449,13 @@ function validProject(value:any):Project{
   return {name:String(value.name || 'Untitled').slice(0,60),wall:value.wall,...(value.showMounts===false && {showMounts:false}),tubes,...(animation && {animation})};
 }
 
+/** Register the editor's tools. Returns whether this browser exposes WebMCP. */
 export function registerWebMcp(bridge:EditorBridge){
   const context=document.modelContext ?? navigator.modelContext;
-  if(!context?.registerTool)return;
+  if(!context?.registerTool)return false;
   for(const tool of tools(bridge)){
     try{void Promise.resolve(context.registerTool(tool)).catch(error=>console.warn('WebMCP: could not register '+tool.name,error))}
     catch(error){console.warn('WebMCP: could not register '+tool.name,error)}
   }
+  return true;
 }
