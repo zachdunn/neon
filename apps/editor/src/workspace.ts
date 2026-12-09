@@ -139,9 +139,9 @@ export const workspace = `${editorIcons}
 <div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="animate" popovertarget="animation-menu" title="Animate the sign">${icon('zap')}<span id="animate-label">Animate</span></button><button id="power">${icon('power')}Power</button></div>
 <nav class="tools" aria-label="Editor tools"><button id="orbit" title="Drag to orbit in Light view (Esc)">${icon('globe')}Orbit</button><button id="select" title="Select an item or drag across items to select them · Shift- or ⌘-click to add or remove · ⌘A selects all">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="object-bar" hidden><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
-<button popovertarget="object-menu" aria-label="Object settings" title="Object settings">${icon('sliders')}</button><div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div></div><small id="status" role="status"></small></div>
+<button id="object-settings" aria-label="Object settings" title="Object settings">${icon('sliders')}</button><div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div></div><small id="status" role="status"></small></div>
 <div class="scene-drawer"><button id="scene-toggle" class="panel-icon" aria-label="Open scene panel" title="Open scene panel" aria-controls="scene-menu" aria-expanded="false">${icon('chevron-right')}</button>
-<aside class="popover scene" id="scene-menu" aria-labelledby="scene-heading" inert><h2 id="scene-heading">Scene</h2>
+<aside class="popover scene" id="scene-menu" aria-label="Scene and object settings" inert><div class="pane" id="scene-pane"><h2 id="scene-heading">Scene</h2>
 ${tiles(
   'scene-preset',
   'Setting',
@@ -166,7 +166,24 @@ ${(Object.keys(surfaces) as Surface[])
 </fieldset>
 <label><input id="show-mounts" type="checkbox" checked> Mounting brackets</label>
 ${range('Wall gap', 'gap', 0.12, 0.7, 0.02, 0.22)}${range('Bloom', 'bloom', 0, 2, 0.05, 0.65)}${range('Room light', 'room', 0, 1, 0.02, 0.22)}${range('Exposure', 'exposure', 0.4, 2, 0.05, 1)}${range('Light spill', 'spill', 0, 2, 0.05, 1)}
-<button id="scene-reset" hidden></button></div></details></aside></div>
+<button id="scene-reset" hidden></button></div></details></div>
+<section class="pane object" id="object-menu" aria-labelledby="object-title" hidden><button id="object-back" title="Back to scene settings">${icon('chevron-right')}Scene</button><h2 id="object-title">Tube</h2>
+${tiles(
+  'tube-style',
+  'Style',
+  tubeStyles.map((s) => ({
+    value: s.id,
+    label: s.name,
+    art: styleArt(s),
+    title: capitalize(s.about),
+  })),
+  'tube-styles',
+  false,
+)}<label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius', 'diam', 0.008, 0.07, 0.002, 0.025)}${range('Brightness', 'emit', 0, 5, 0.1, 2)}${range('Depth', 'depth', -0.05, 0.5, 0.01, 0)}
+<label>Animation<select id="object-effect"><option value="">Same as sign</option>${animationPresets.map((p) => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+<label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
+<button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
+<div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section></aside></div>
 <section class="popover animation" id="animation-menu" popover><h2>Animation</h2>
 ${tiles(
   'anim-preset',
@@ -195,23 +212,6 @@ ${[
   )
   .join('')}
 </div></section>
-<section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2>
-${tiles(
-  'tube-style',
-  'Style',
-  tubeStyles.map((s) => ({
-    value: s.id,
-    label: s.name,
-    art: styleArt(s),
-    title: capitalize(s.about),
-  })),
-  'tube-styles',
-  false,
-)}<label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius', 'diam', 0.008, 0.07, 0.002, 0.025)}${range('Brightness', 'emit', 0, 5, 0.1, 2)}${range('Depth', 'depth', -0.05, 0.5, 0.01, 0)}
-<label>Animation<select id="object-effect"><option value="">Same as sign</option>${animationPresets.map((p) => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-<label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
-<button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
-<div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
 <dialog id="new-dialog" aria-labelledby="new-heading"><form method="dialog">
 <h2 id="new-heading">Start a new sign?</h2><p>Start with a blank canvas and fresh scene settings. Your saved signs are available in the gallery.</p>
 <div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Start new sign</button></div>
