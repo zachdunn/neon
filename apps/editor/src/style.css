@@ -555,17 +555,29 @@ dialog input {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.zoom-tools #reset-view {
+.zoom-tools :is(#reset-view, #layers-toggle) {
   width: auto;
   font:
     500 12px TikTokSans,
     sans-serif;
   border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+.zoom-tools #layers-toggle {
   border-radius: 0 4px 4px 0;
+}
+.zoom-tools #layers-toggle[aria-expanded='true'] {
+  background: #363733;
 }
 .zoom-tools button {
   font: 18px var(--mono);
   width: 36px;
+}
+/* Next to an open scene drawer the labels would run into the tool bar. */
+@media (max-width: 1279px) {
+  .zoom-tools button span {
+    display: none;
+  }
 }
 @media (max-width: 720px) {
   .zoom-tools {
@@ -623,24 +635,29 @@ dialog input {
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
   min-width: 0;
 }
 .wall-picker legend {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
   font-size: 13px;
   margin-bottom: 8px;
   padding: 0;
 }
+.wall-picker legend small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
 .popover .wall-choice {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font-size: 12px;
+  display: block;
+  aspect-ratio: 1;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
 }
 .wall-choice input {
@@ -650,22 +667,21 @@ dialog input {
   height: 1px;
 }
 .wall-choice:hover {
-  background: #343530;
+  border-color: #55564e;
 }
 .wall-choice:has(:checked) {
-  background: #393b32;
-  border-color: #b6be9c;
+  border-color: var(--paper);
 }
 .wall-choice:has(:focus-visible) {
   outline: 2px solid #f9d7a8;
   outline-offset: 2px;
 }
 .wall-sample {
-  width: 25px;
-  height: 25px;
-  flex: none;
+  display: block;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 4px;
   background: repeating-conic-gradient(#383936 0 25%, #242522 0 50%) 0 0/8px 8px;
 }
 .wall-sample img {
@@ -776,7 +792,16 @@ dialog input {
   min-height: 30px;
   gap: 2px;
 }
+.layer-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--c);
+}
 .layers .layer-name {
+  font-size: 13px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -972,9 +997,6 @@ dialog input {
   border-radius: 0;
   box-shadow: none;
   overscroll-behavior: contain;
-}
-#scene-menu .layers {
-  max-height: none;
 }
 .panel-icon,
 #object-bar button,
@@ -1851,19 +1873,49 @@ dialog input {
 
 /* Scene preset tiles: the wall at its room light, with a tube glowing at its bloom. */
 .tiles.scene-presets {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  gap: 3px;
+}
+.tiles.scene-presets legend,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .tiles.scene-presets .tile {
-  padding: 5px 5px 6px;
-  gap: 4px;
-  font-size: 12px;
+  grid-template-columns: 60px minmax(0, 1fr);
+  justify-items: start;
+  gap: 2px 11px;
+  padding: 5px;
+  border-color: transparent;
+  background: #232420;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tiles.scene-presets .tile:hover {
+  background: #2a2b27;
+}
+.tiles.scene-presets .tile:has(:checked) {
+  background: #393b32;
+  border-color: #b6be9c;
 }
 .tiles.scene-presets .tile-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  align-self: end;
+}
+.tiles.scene-presets .tile small {
+  align-self: start;
+  font:
+    400 11.5px/1.3 TikTokSans,
+    sans-serif;
+  white-space: normal;
+}
+.tiles.scene-presets .scene-art {
+  grid-row: 1 / span 2;
+  align-self: center;
+  height: 44px;
 }
 .scene-art {
   position: relative;
@@ -2115,4 +2167,124 @@ kbd {
   .shortcut-groups {
     grid-template-columns: 1fr;
   }
+}
+
+/* Scene panel: wall and lighting sit behind one Customize row. */
+.customize {
+  border-top: 1px solid var(--line);
+}
+.customize summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.customize summary::-webkit-details-marker {
+  display: none;
+}
+.customize summary:focus-visible {
+  outline: 2px solid #f9d7a8;
+  outline-offset: 2px;
+}
+.customize summary span {
+  flex: 1;
+}
+.customize summary small {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.customize summary .editor-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.customize[open] summary .editor-icon {
+  transform: rotate(90deg);
+}
+.customize-body {
+  display: grid;
+  gap: 14px;
+  padding: 4px 0 10px;
+}
+#scene-reset {
+  justify-self: start;
+  background: #363733;
+}
+#scene-reset:hover {
+  background: #44453f;
+}
+
+/* Layers float over the canvas, closed until asked for. */
+#layers-panel {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  bottom: 66px;
+  width: 230px;
+  max-height: min(360px, calc(100% - 150px));
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #0006;
+}
+#layers-panel[hidden] {
+  display: none;
+}
+@media (max-width: 720px) {
+  #layers-panel {
+    top: 62px;
+    bottom: auto;
+    left: 8px;
+    max-height: 45%;
+  }
+}
+.layers-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 8px;
+}
+.layers-top h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+#layers-close {
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 10px;
+  color: var(--muted);
+}
+#layers-panel .layers {
+  max-height: none;
+}
+#layers-panel .hint {
+  padding: 0 8px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+dialog .help-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.help-setting input {
+  accent-color: #b6be9c;
 }
