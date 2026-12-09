@@ -36,7 +36,7 @@ export type EditorBridge={
   /** A JPEG data URL. Full power, or the animation at `time` seconds. */
   snapshot(maxSide:number,time?:number):Promise<string>;
   /** Renders the animation loop to a video and downloads it. */
-  exportVideo(options:{size:VideoSize;repeats:number;signal?:AbortSignal}):Promise<{file:string;type:string;bytes:number;width:number;height:number;seconds:number}>;
+  exportVideo(options:{format:'mp4'|'gif';size:VideoSize;repeats:number;signal?:AbortSignal}):Promise<{file:string;type:string;bytes:number;width:number;height:number;seconds:number}>;
 };
 const videoSizes=['view','1080x1080','1080x1920','1920x1080'] as const;
 type VideoSize=typeof videoSizes[number];
@@ -115,7 +115,7 @@ function objects(project:Project){
       label:kind==='text'?first.textGroup!.label:kind==='group'?'Group':first.name,
       parts:members.length,
       colors:[...new Set(members.map(t=>t.color))],
-      radius:round(first.radius),emission:round(first.emission),depth:round(first.depth),
+      radius:round(first.radius),emission:round(first.emission),depth:round(first.depth),effect:first.effect ?? 'sign',
       bounds:{left:round(left),right:round(right),bottom:round(bottom),top:round(top)}
     };
   });
@@ -242,16 +242,21 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
   },{
     name:'update_objects',
     title:'Restyle or move objects',
-    description:'Change the color, radius, brightness or depth of objects, and optionally move them by (dx, dy). Applies to every tube in each object.',
+    description:'Change the color, radius, brightness, depth or animation effect of objects, and optionally move them by (dx, dy). Applies to every tube in each object.',
     inputSchema:{type:'object',properties:{
       ids,...appearance,
+      effect:{type:'string',enum:[...effects,'sign'],description:'This object\'s own animation effect, or sign to follow the sign\'s effect from set_animation. Use steady to hold one object still while the rest animates.'},
       dx:{type:'number',minimum:-6,maximum:6},dy:{type:'number',minimum:-6,maximum:6}
     },required:['ids']},
     execute:input=>edit(project=>{
       const {wanted,members}=pick(project,input.ids);
       const dx=input.dx===undefined?0:finite(input.dx,'dx'),dy=input.dy===undefined?0:finite(input.dy,'dy');
+      if(input.effect!==undefined && input.effect!=='sign' && !effects.includes(input.effect))fail('effect must be one of '+[...effects,'sign'].join(', ')+'.');
+      if(input.effect!==undefined && input.effect!=='sign' && input.effect!=='steady' && !project.animation)project.animation={...defaultAnimation('steady')};
       for(const t of members){
         Object.assign(t,style(input,t));
+        if(input.effect==='sign')delete t.effect;
+        else if(input.effect!==undefined)t.effect=input.effect;
         if(dx || dy){
           const move=(ring:Point[])=>ring.map(([x,y]):Point=>[x+dx,y+dy]);
           t.points=move(t.points);
@@ -306,7 +311,7 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     title:'Animate the sign',
     description:'Choose how the sign animates in a seamless loop: '+animationPresets.map(p=>p.id+' ('+p.about+')').join(', ')+'. '+
       'Parts are letters of a word, or whole objects. period is the loop length in seconds; amount is the effect strength from 0 to 1; '+
-      'seed picks which parts misbehave and when. Omitted fields keep their current values. Check a moment with render_image and time.',
+      'seed picks which parts misbehave and when. Omitted fields keep their current values. Give one object its own effect with update_objects. Check a moment with render_image and time.',
     inputSchema:{type:'object',properties:{
       preset:{type:'string',enum:effects},
       period:{type:'number',minimum:animationLimits.period.min,maximum:animationLimits.period.max,description:'Loop length in seconds. Default 4.'},
@@ -315,7 +320,9 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     }},
     execute:input=>edit(project=>{
       const animation=validAnimation({...input,preset:input.preset ?? project.animation?.preset ?? 'flicker'},project.animation ?? defaultAnimation());
+      const ownEffects=project.tubes.some(t=>t.effect && t.effect!=='steady');
       if(animation)project.animation=animation;
+      else if(ownEffects)project.animation={...(project.animation ?? defaultAnimation()),...validAnimation({...input,preset:'flicker'},project.animation),preset:'steady'};
       else delete project.animation;
       bridge.commit();
       return summary(bridge);
@@ -323,17 +330,20 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
   },{
     name:'export_video',
     title:'Export a video',
-    description:'Render the animation loop to a video file (MP4, or WebM where the browser cannot encode H.264) and save it to the person\'s downloads. '+
+    description:'Render the animation loop to a video file (MP4, or WebM where the browser cannot encode H.264) or an animated GIF, and save it to the person\'s downloads. '+
+      'GIFs hold one loop at 20 frames a second with the long side at most 540 pixels. '+
       'Returns the file name, size and duration, not the video. Sizes: view matches the editor view, or 1080x1080, 1080x1920 or 1920x1080.',
     inputSchema:{type:'object',properties:{
+      format:{type:'string',enum:['mp4','gif'],default:'mp4'},
       size:{type:'string',enum:videoSizes,default:'1080x1080'},
       repeats:{type:'integer',minimum:1,maximum:3,default:1,description:'How many times the loop plays in the file.'}
     }},
     annotations:{consequentialHint:true},
-    execute:async({size,repeats},options)=>{
+    execute:async({format,size,repeats},options)=>{
+      if(format!==undefined && format!=='mp4' && format!=='gif')fail('format must be mp4 or gif.');
       if(!bridge.editing())fail('No sign is open.');
       if(size!==undefined && !videoSizes.includes(size))fail('size must be one of '+videoSizes.join(', ')+'.');
-      return bridge.exportVideo({size:size ?? '1080x1080',repeats:clamp(Math.round(Number(repeats) || 1),[1,3]),signal:options?.signal});
+      return bridge.exportVideo({format:format ?? 'mp4',size:size ?? '1080x1080',repeats:clamp(Math.round(Number(repeats) || 1),[1,3]),signal:options?.signal});
     }
   },{
     name:'undo',
@@ -399,7 +409,8 @@ function validProject(value:any):Project{
       name:String(t.name ?? 'Tube'),
       points:ring(t.points,'tubes['+i+'].points'),
       ...(t.holes!==undefined && {holes:(Array.isArray(t.holes)?t.holes:fail('tubes['+i+'].holes must be an array.')).map((h:unknown,j:number)=>ring(h,'tubes['+i+'].holes['+j+']'))}),
-      ...style(t,{color:'#ff58ad',radius:.025,emission:2,depth:0})
+      ...style(t,{color:'#ff58ad',radius:.025,emission:2,depth:0}),
+      effect:effects.includes(t.effect)?t.effect:undefined
     };
   });
   const animation=validAnimation(value.animation);

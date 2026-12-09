@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@neon-signs/sign": "workspace:*",
+    "gifenc": "^1.0.3",
     "mediabunny": "^1.66.5",
     "three": "^0.187.0"
   },

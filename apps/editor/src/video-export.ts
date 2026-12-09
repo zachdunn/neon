@@ -4,7 +4,7 @@
 // The editor imports this module on demand, so the muxer loads only on export.
 import {BufferTarget,CanvasSource,Mp4OutputFormat,Output,QUALITY_HIGH,WebMOutputFormat,getFirstEncodableVideoCodec} from 'mediabunny';
 
-export type VideoResult={blob:Blob;extension:'mp4'|'webm'};
+export type VideoResult={blob:Blob;extension:'mp4'|'webm'|'gif'};
 
 export async function encodeLoop({canvas,fps,frames,render,progress,signal}:{
   canvas:HTMLCanvasElement;
