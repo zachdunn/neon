@@ -29,7 +29,7 @@ await page.goto(base);
 await page.waitForFunction(() => 'neonStarters' in window);
 const slugs = await page.evaluate(() => window.neonStarters);
 for (const slug of slugs) {
-  await page.goto(base + '#' + slug);
+  await page.goto(base + 'sign/' + slug);
   await page.waitForFunction(() => 'neonRenderPreview' in window);
   await page.waitForTimeout(1500);
   const preview = await page.evaluate(() => window.neonRenderPreview());

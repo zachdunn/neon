@@ -71,6 +71,7 @@ import { bindMultiSelect } from './multi-select';
 import { draftHit } from './draft-hit';
 import { draftEditor } from './draft';
 import { registerWebMcp } from './webmcp';
+import { routeSlug, routeUrl, upgradeHashRoute } from './routes';
 import './style.css';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = workspace;
@@ -342,7 +343,7 @@ let draftId: string = crypto.randomUUID();
 let navigation = 0;
 let pendingDraft: Draft | undefined;
 function autosave(state: DraftState) {
-  const draft = { id: draftId, slug: location.hash.slice(1), updated: Date.now(), state };
+  const draft = { id: draftId, slug: routeSlug(), updated: Date.now(), state };
   pendingDraft = draft;
   if (history.state?.neonDraft !== draft.id) history.replaceState({ neonDraft: draft.id }, '');
   void saveDraft(draft)
@@ -1148,7 +1149,7 @@ function open(p: Project, draft?: Draft) {
   if (draft) {
     Object.assign(brush, draft.state.brush);
     sceneControls.forEach((id, i) => (input(id).value = draft.state.settings[i]));
-    history.replaceState({ neonDraft: draft.id }, '', presetUrl(draft.slug));
+    history.replaceState({ neonDraft: draft.id }, '', routeUrl(draft.slug));
   }
   multiIds.clear();
   project = p;
@@ -1231,7 +1232,7 @@ function startFresh() {
   Object.assign(brush, defaultBrush);
   for (const id of sceneControls) input(id).value = input(id).defaultValue;
   el('status').textContent = '';
-  history.replaceState(null, '', presetUrl('blank'));
+  history.replaceState(null, '', routeUrl('blank'));
   open(blankProject());
   autosave(edits[cursor].state);
 }
@@ -1254,15 +1255,10 @@ el('new-sign').onclick = () => {
 newDialog.onclose = () => {
   if (newDialog.returnValue === 'clear') startFresh();
 };
-function presetUrl(slug?: string) {
-  const url = new URL(location.href);
-  url.hash = slug || '';
-  return url;
-}
 
 function showGallery() {
   if (!el('editor').hidden) capturePreview();
-  history.replaceState({ neonGallery: true }, '');
+  history.replaceState({ neonGallery: true }, '', routeUrl());
   const ticket = ++navigation;
   const home = el('home');
   el('gallery-status').replaceChildren();
@@ -1341,12 +1337,12 @@ async function openDraft(id: string, ticket: number) {
     el('gallery-status').textContent = 'This saved sign could not be opened.';
     return;
   }
-  history.pushState({ neonDraft: draft.id }, '', presetUrl(draft.slug));
+  history.pushState({ neonDraft: draft.id }, '', routeUrl(draft.slug));
   open(draft.state.project, draft);
 }
 function openPreset(slug: string) {
   const preset = presets.find((item) => item.slug === slug)!;
-  history.pushState(null, '', presetUrl(slug));
+  history.pushState(null, '', routeUrl(slug));
   openStarter(preset);
 }
 
@@ -1586,7 +1582,8 @@ async function removeDraft(draft: Draft) {
 }
 
 async function openFromUrl() {
-  const slug = location.hash.slice(1);
+  upgradeHashRoute();
+  const slug = routeSlug();
   const ticket = ++navigation;
   const id = history.state?.neonDraft;
   if (id || (!slug && !history.state?.neonGallery)) {
@@ -1607,7 +1604,7 @@ async function openFromUrl() {
 for (const preset of presets) {
   if (preset.slug === 'blank') continue; // New sign in the header starts a blank one.
   const link = document.createElement('a');
-  link.href = presetUrl(preset.slug).href;
+  link.href = routeUrl(preset.slug).href;
   link.onclick = (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -1623,13 +1620,13 @@ function goHome() {
     scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  history.pushState({ neonGallery: true }, '', presetUrl());
+  history.pushState({ neonGallery: true }, '', routeUrl());
   showGallery();
   scrollTo({ top: 0 });
 }
 el('back').onclick = goHome;
 const homeLink = el<HTMLAnchorElement>('home-link');
-homeLink.href = presetUrl().href;
+homeLink.href = routeUrl().href;
 homeLink.onclick = (event) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
     return;
@@ -2797,11 +2794,11 @@ const webMcp = registerWebMcp({
   },
   openPreset: (slug) => {
     const preset = presets.find((item) => item.slug === slug)!;
-    history.pushState(null, '', presetUrl(slug));
+    history.pushState(null, '', routeUrl(slug));
     openStarter(preset);
   },
   load: (p) => {
-    history.pushState(null, '', presetUrl());
+    history.pushState(null, '', routeUrl());
     open(p);
     autosave(edits[cursor].state);
   },

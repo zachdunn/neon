@@ -1,2 +1,4 @@
 /neon /neon/index.html 200
 /neon/ /neon/index.html 200
+/neon/new /neon/index.html 200
+/neon/sign/:slug /neon/index.html 200

@@ -4,3 +4,7 @@
   Cache-Control: no-store
 /neon/index.html
   Cache-Control: no-store
+/neon/new
+  Cache-Control: no-store
+/neon/sign/*
+  Cache-Control: no-store
