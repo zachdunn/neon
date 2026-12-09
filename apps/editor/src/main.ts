@@ -1,7 +1,8 @@
-import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
+import {listDrafts,readDraft,saveDraft,deleteDraft,type Draft,type DraftState} from './local-draft';
+import {signArt,wallBackground,playOnAttention,playWhenVisible,edited} from './gallery-art';
 import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
-import {materialUrl, type WallFinish} from './surfaces';
+import {materialUrl, surfaces, type WallFinish} from './surfaces';
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -691,44 +692,189 @@ function showGallery(){
   history.replaceState({neonGallery:true},'');
   const ticket=++navigation;
   const home=el('home');
-  const saved=el('saved-gallery');
-  saved.replaceChildren();
-  el('saved-section').hidden=true;
-  el('presets-heading').hidden=true;
-  el('gallery-status').textContent='';
-  // Saved signs sit above the starters. Wait briefly for them so the starter
-  // cards don't jump down once local storage answers.
+  el('gallery-status').replaceChildren();
+  // The hero and saved signs sit above the starters. Wait briefly for local
+  // storage so the starters don't jump down once it answers.
   home.setAttribute('aria-busy','true');
   const settle=()=>{if(ticket===navigation)home.removeAttribute('aria-busy')};
   setTimeout(settle,400);
-  void listDrafts().then(drafts=>{
-    if(ticket!==navigation || !drafts.length)return;
-    const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
-    for(const draft of drafts){
-      const sign=draft.state.project;
-      const card=document.createElement('button');
-      card.type='button';
-      fillGalleryCard(card,sign,sign.name,dateFormat.format(draft.updated),true);
-      card.onclick=async()=>{
-        const currentDraft=await readDraft(draft.id).catch(()=>undefined);
-        if(ticket!==navigation)return;
-        if(!currentDraft){el('gallery-status').textContent='This saved sign could not be opened.';return}
-        history.pushState({neonDraft:currentDraft.id},'',presetUrl(currentDraft.slug));
-        open(currentDraft.state.project,currentDraft);
-      };
-      saved.append(card);
-    }
-    el('saved-section').hidden=false;
-    el('presets-heading').hidden=false;
-  }).catch(()=>{
-    if(ticket===navigation)el('gallery-status').textContent='Locally saved signs could not be loaded.';
-  }).finally(settle);
+  void renderSaved(ticket).finally(settle);
 
   document.body.classList.remove('editing');
   el('title').textContent='Gallery';
   el('home').hidden=false;
   el('editor').hidden=true;
   el('back').hidden=true;
+}
+
+async function renderSaved(ticket=navigation){
+  const drafts=await listDrafts().catch(()=>{
+    if(ticket===navigation)el('gallery-status').textContent='Locally saved signs could not be loaded.';
+    return [];
+  });
+  if(ticket!==navigation)return;
+  const [latest,...rest]=drafts;
+  if(latest)renderResume(latest.state.project,edited(latest.updated),'Keep editing',()=>openDraft(latest.id,ticket));
+  else{
+    const featured=presets.find(item=>item.slug==='cosmic-diner')!;
+    renderResume(featured.create(),featured.description,'Start from this sign',()=>openPreset(featured.slug));
+  }
+  const saved=el('saved-gallery');
+  saved.replaceChildren(...rest.map(draft=>savedCard(draft,ticket)));
+  el('saved-section').hidden=!rest.length;
+}
+
+async function openDraft(id:string,ticket:number){
+  const draft=await readDraft(id).catch(()=>undefined);
+  if(ticket!==navigation)return;
+  if(!draft){el('gallery-status').textContent='This saved sign could not be opened.';return}
+  history.pushState({neonDraft:draft.id},'',presetUrl(draft.slug));
+  open(draft.state.project,draft);
+}
+function openPreset(slug:string){
+  const preset=presets.find(item=>item.slug===slug)!;
+  history.pushState(null,'',presetUrl(slug));
+  open(preset.create());
+}
+
+const surfaceName=(project:Project)=>surfaces[project.wall];
+const motionName=(project:Project)=>animates(project)?animationPresets.find(item=>item.id===(project.animation?.preset ?? 'flicker'))?.name ?? 'Animated':undefined;
+
+/** The most recent sign, large and running on its own wall, with a way back in. */
+function renderResume(project:Project,detail:string,action:string,onOpen:()=>void){
+  const art=signArt(project,{pad:.08,glow:1.3});
+  const heading=document.createElement('h2');
+  heading.textContent=project.name;
+  heading.id='resume-name';
+  const meta=document.createElement('p');
+  meta.textContent=[surfaceName(project),motionName(project),detail].filter(Boolean).join(' · ');
+  const button=document.createElement('button');
+  button.className='solid';
+  button.textContent=action;
+  button.onclick=onOpen;
+  const artBox=document.createElement('div');
+  artBox.className='resume-art';
+  artBox.append(art.svg);
+  const copy=document.createElement('div');
+  copy.className='resume-copy';
+  copy.append(heading,meta,button);
+  const resume=el('resume');
+  resume.style.background=wallBackground(project.wall,.35);
+  resume.setAttribute('aria-labelledby','resume-name');
+  resume.replaceChildren(artBox,copy);
+  resume.hidden=false;
+  playWhenVisible(resume,art);
+}
+
+/** A sign card: lit on its own wall, playing its loop when you hover or focus it. */
+function galleryCard(project:Project,name:string,detail:string,link:HTMLAnchorElement|HTMLButtonElement){
+  const art=signArt(project,{minAspect:1.3});
+  const stage=document.createElement('div');
+  stage.className='card-stage';
+  stage.style.background=wallBackground(project.wall);
+  stage.append(art.svg);
+  const motion=motionName(project);
+  if(motion){
+    const badge=document.createElement('span');
+    badge.className='card-badge';
+    badge.textContent=motion;
+    stage.append(badge);
+  }
+  const title=document.createElement('strong');
+  title.textContent=name;
+  link.classList.add('card-link');
+  link.append(title);
+  const meta=document.createElement('small');
+  meta.textContent=detail;
+  const text=document.createElement('div');
+  text.className='card-text';
+  const label=document.createElement('div');
+  label.append(link,meta);
+  text.append(label);
+  const card=document.createElement('article');
+  card.className='card';
+  card.append(stage,text);
+  playOnAttention(card,art);
+  return card;
+}
+
+function savedCard(draft:Draft,ticket:number){
+  const project=draft.state.project;
+  const link=document.createElement('button');
+  link.type='button';
+  link.onclick=()=>void openDraft(draft.id,ticket);
+  const card=galleryCard(project,project.name,`${surfaceName(project)} · ${edited(draft.updated)}`,link);
+  const more=document.createElement('button');
+  more.className='card-more';
+  more.innerHTML='<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
+  more.setAttribute('aria-label','More for '+project.name);
+  more.setAttribute('aria-haspopup','menu');
+  more.setAttribute('aria-expanded','false');
+  const menu=document.createElement('div');
+  menu.className='card-menu';
+  menu.setAttribute('role','menu');
+  menu.hidden=true;
+  const item=(label:string,run:()=>void,danger=false)=>{
+    const button=document.createElement('button');
+    button.setAttribute('role','menuitem');
+    button.textContent=label;
+    if(danger)button.className='danger';
+    button.onclick=()=>{closeCardMenu();run()};
+    return button;
+  };
+  menu.append(
+    item('Rename',()=>renameCard(card,draft)),
+    item('Duplicate',()=>void saveDraft({...structuredClone(draft),id:crypto.randomUUID(),updated:Date.now(),state:{...structuredClone(draft.state),project:{...structuredClone(project),name:project.name+' copy'}}}).then(()=>renderSaved())),
+    item('Delete',()=>void removeDraft(draft),true));
+  more.onclick=event=>{
+    event.stopPropagation();
+    const opening=menu.hidden;
+    closeCardMenu();
+    if(!opening)return;
+    menu.hidden=false;
+    more.setAttribute('aria-expanded','true');
+    openCardMenu=()=>{menu.hidden=true;more.setAttribute('aria-expanded','false')};
+    menu.querySelector('button')!.focus();
+  };
+  card.querySelector('.card-text')!.append(more,menu);
+  return card;
+}
+let openCardMenu:(()=>void)|undefined;
+function closeCardMenu(){openCardMenu?.();openCardMenu=undefined}
+document.addEventListener('click',event=>{if(!(event.target as Element).closest?.('.card-menu'))closeCardMenu()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape' && openCardMenu){closeCardMenu();event.preventDefault()}});
+
+function renameCard(card:HTMLElement,draft:Draft){
+  const field=document.createElement('input');
+  field.className='card-rename';
+  field.value=draft.state.project.name;
+  field.setAttribute('aria-label','Sign name');
+  card.querySelector('.card-link')!.replaceWith(field);
+  field.select();
+  let done=false;
+  const finish=(save:boolean)=>{
+    if(done)return;
+    done=true;
+    const name=field.value.trim();
+    if(!save || !name || name===draft.state.project.name){void renderSaved();return}
+    draft.state.project.name=name;
+    void saveDraft(draft).then(()=>renderSaved());
+  };
+  field.onkeydown=event=>{
+    if(event.key==='Enter')finish(true);
+    if(event.key==='Escape'){event.stopPropagation();finish(false)}
+  };
+  field.onblur=()=>finish(true);
+}
+
+async function removeDraft(draft:Draft){
+  await deleteDraft(draft.id);
+  await renderSaved();
+  const status=el('gallery-status');
+  const undo=document.createElement('button');
+  undo.textContent='Undo';
+  undo.onclick=()=>{status.replaceChildren();void saveDraft(draft).then(()=>renderSaved())};
+  status.replaceChildren(`Deleted “${draft.state.project.name}”. `,undo);
 }
 
 async function openFromUrl(){
@@ -750,55 +896,18 @@ async function openFromUrl(){
   else showGallery();
 }
 
-function fillGalleryCard(card:HTMLElement,project:Project,name:string,description:string,fit=false){
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  svg.setAttribute('viewBox','-1.8 -1.45 3.6 2.9');
-  svg.setAttribute('aria-hidden','true');
-  if(project.wall==='plants'){
-    svg.style.backgroundImage='linear-gradient(#07120b77,#07120b77),url("'+materialUrl('plants')+'")';
-    svg.style.backgroundSize='cover';
-  }
-  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
-  for(const tube of project.tubes){
-    for(const t of displayTubes(tube)){
-      const path=document.createElementNS(svg.namespaceURI,'path');
-      const rings=[t.points,...(t.holes ?? [])];
-      path.setAttribute('d',rings.map(points=>points.map(([x,y],i)=>{
-        left=Math.min(left,x-t.radius);right=Math.max(right,x+t.radius);
-        top=Math.min(top,-y-t.radius);bottom=Math.max(bottom,-y+t.radius);
-        return (i?'L':'M')+x+' '+(-y);
-      }).join(' ')+(t.holes?'Z':'')).join(' '));
-      path.setAttribute('fill',t.holes?t.color:'none');
-      path.setAttribute('fill-rule','evenodd');
-      path.setAttribute('stroke',t.holes?'none':t.color);
-      path.setAttribute('stroke-width',String(2*t.radius));
-      path.setAttribute('stroke-linecap','round');
-      path.setAttribute('stroke-linejoin','round');
-      svg.append(path);
-    }
-  }
-  if(fit && Number.isFinite(left)){
-    const pad=Math.max(.08,Math.max(right-left,bottom-top)*.08);
-    svg.setAttribute('viewBox',[left-pad,top-pad,right-left+2*pad,bottom-top+2*pad].join(' '));
-  }
-  const title=document.createElement('strong');
-  title.textContent=name;
-  const desc=document.createElement('small');
-  desc.textContent=description;
-  card.append(svg,title,desc);
-}
 for(const preset of presets){
-  const card=document.createElement('a');
-  card.href=presetUrl(preset.slug).href;
-  fillGalleryCard(card,preset.create(),preset.name,preset.description);
-  card.onclick=event=>{
+  if(preset.slug==='blank')continue; // New sign in the header starts a blank one.
+  const link=document.createElement('a');
+  link.href=presetUrl(preset.slug).href;
+  link.onclick=event=>{
     if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
     event.preventDefault();
-    history.pushState(null,'',card.href);
-    open(preset.create());
+    openPreset(preset.slug);
   };
-  el('gallery').append(card);
+  el('gallery').append(galleryCard(preset.create(),preset.name,preset.description,link));
 }
+el('gallery-new').onclick=startFresh;
 function goHome(){
   if(el('editor').hidden && !el('home').hidden){scrollTo({top:0,behavior:'smooth'});return}
   history.pushState({neonGallery:true},'',presetUrl());
