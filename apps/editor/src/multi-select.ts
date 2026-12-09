@@ -27,10 +27,12 @@ export function bindMultiSelect(surface:HTMLElement|SVGSVGElement,h:Hooks){
     if(e.type==='pointerdown'){
       if(!h.enabled() || !e.isPrimary || e.button!==0)return;
       const before=h.selection(),id=h.hit(e);
+      // Shift, Command or Ctrl adds to or removes from the selection.
+      const adding=e.shiftKey || e.metaKey || e.ctrlKey;
       // Ordinary object and contour-handle gestures belong to the view's own editor.
-      if(id && !e.shiftKey && !(before.size>1 && before.has(id)))return;
+      if(id && !adding && !(before.size>1 && before.has(id)))return;
       const depth=h.tubes().find(t=>selectionId(t)===id)?.depth??0;
-      gesture={pointer:e.pointerId,id,x:e.clientX,y:e.clientY,shift:e.shiftKey,dragged:false,before,
+      gesture={pointer:e.pointerId,id,x:e.clientX,y:e.clientY,shift:adding,dragged:false,before,
         depth,start:id?h.point(e,depth):null,members:[]};
       surface.setPointerCapture(e.pointerId);
     }
