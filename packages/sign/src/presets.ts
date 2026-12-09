@@ -6,7 +6,7 @@ const ring=(rx:number,ry:number,y=0):Point[]=>Array.from({length:49},(_,i)=>[rx*
 const heart:Point[]=Array.from({length:65},(_,i)=>{const t=i*Math.PI/32;return [.06*16*Math.sin(t)**3,.06*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))]});
 // Starters show off a different motion each, so the gallery has something to play.
 const motion=(preset:AnimationPreset,period=4)=>({preset,period,seed:3,amount:.85});
-export const blankProject=():Project=>({name:'Untitled',wall:'floating',tubes:[]});
+export const blankProject=():Project=>({name:'Untitled',wall:'brick',tubes:[]});
 function liveLaughLove():Project {
   const brush={color:'#ffdfa8',radius:.022,emission:2,depth:0};
   const tubes:Tube[]=[];

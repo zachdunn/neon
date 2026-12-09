@@ -487,14 +487,20 @@ function scaleHalo(){
 
 const scenePanel=el('scene-menu');
 const sceneToggle=el('scene-toggle');
-function setSceneOpen(open:boolean){
+function setSceneOpen(open:boolean,remember=true){
   scenePanel.inert=!open;
   sceneToggle.setAttribute('aria-expanded',String(open));
   sceneToggle.title=open?'Close scene panel':'Open scene panel';
   sceneToggle.setAttribute('aria-label',sceneToggle.title);
+  if(!remember)return;
+  localStorage.setItem('neon-scene',open?'open':'closed');
   sceneToggle.focus();
 }
 sceneToggle.onclick=()=>setSceneOpen(scenePanel.inert);
+// The drawer starts open so the wall, lighting and layers are easy to find.
+// Small screens start with it closed, since it would cover the sign.
+const savedScene=localStorage.getItem('neon-scene');
+setSceneOpen(savedScene?savedScene==='open':!matchMedia('(max-width: 720px)').matches,false);
 
 const metricsToggle=input('show-metrics');
 const metrics=el('performance-metrics');
@@ -605,7 +611,7 @@ function sync(){
  el('object-bar').hidden=!!multiIds.size || (!selected && mode!=='draw');
  el('ungroup').hidden=!current()?.groups?.length;
  if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
- refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title').textContent=project.name;const t=current();const v=t||brush;
+ refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title-text').textContent=project.name;const t=current();const v=t||brush;
  el('smoothing-label').hidden=!!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
  const svgFace=selectedTubes().find(member=>member.holes);
  el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
@@ -672,7 +678,7 @@ function open(p:Project,draft?:Draft){
   powered=draft?.state.powered ?? true;
   el('power').setAttribute('aria-pressed',String(powered));
   el('home').hidden=true;el('editor').hidden=false;recordEdit(false);
-  el('back').hidden=false;document.body.classList.add('editing');setView(shaping);
+  el('back').hidden=false;titleButton.disabled=false;document.body.classList.add('editing');setView(shaping);
   try{
     if(!renderer)init();
     resetView();setMode(shaping?'select':'orbit');sync();rebuild();revealWhenReady();
@@ -690,6 +696,25 @@ function revealWhenReady(){
   const timeout=new Promise(done=>setTimeout(done,2500));
   void Promise.race([wall.loaded,timeout]).then(()=>{if(ticket===revealTicket)stage.classList.remove('loading')});
 }
+// Rename the open sign in place from the header.
+const titleButton=el<HTMLButtonElement>('title'),titleInput=input('title-input');
+titleButton.onclick=()=>{
+  titleInput.value=project.name;
+  titleButton.hidden=true;titleInput.hidden=false;
+  titleInput.focus();titleInput.select();
+};
+function finishRename(save:boolean,refocus=false){
+  if(titleInput.hidden)return;
+  const name=titleInput.value.trim().slice(0,60);
+  titleInput.hidden=true;titleButton.hidden=false;
+  if(save && name && name!==project.name){project.name=name;sync();recordEdit()}
+  if(refocus)titleButton.focus();
+}
+titleInput.onkeydown=event=>{
+  if(event.key==='Enter'){event.preventDefault();finishRename(true,true)}
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finishRename(false,true)}
+};
+titleInput.onblur=()=>finishRename(true);
 const newDialog=el<HTMLDialogElement>('new-dialog');
 function startFresh(){
   Object.assign(brush,defaultBrush);
@@ -700,8 +725,9 @@ function startFresh(){
   autosave(edits[cursor].state);
 }
 el('new-sign').onclick=()=>{
-  const hasWork=project.tubes.length>0 || project.wall!=='floating' || project.showMounts===false ||
-    project.name!==blankProject().name || !powered || edits.length>1 ||
+  const blank=blankProject();
+  const hasWork=project.tubes.length>0 || project.wall!==blank.wall || project.showMounts===false ||
+    project.name!==blank.name || !powered || edits.length>1 ||
     JSON.stringify(brush)!==JSON.stringify(defaultBrush) ||
     sceneControls.some(id=>input(id).value!==input(id).defaultValue);
   if(hasWork){
@@ -730,7 +756,9 @@ function showGallery(){
   void renderSaved(ticket).finally(settle);
 
   document.body.classList.remove('editing');
-  el('title').textContent='Gallery';
+  el('title-text').textContent='Gallery';
+  finishRename(false);
+  titleButton.disabled=true;
   el('home').hidden=false;
   el('editor').hidden=true;
   el('back').hidden=true;
@@ -1084,7 +1112,7 @@ async function importSvg(source:File|string, anchor:Point = [0,0]){
     if(original!==project || el('editor').hidden!==gallery)return;
     const tubes = svgTubes(text,name,anchor,brush);
     const firstSign=gallery || !project.tubes.length;
-    if(gallery)open({name,wall:'floating',tubes:[]});
+    if(gallery)open({...blankProject(),name});
     project.tubes.push(...tubes);
     const orbit=firstSign && !shaping;
     multiIds.clear();selected=orbit?null:selectionId(tubes[0]);
