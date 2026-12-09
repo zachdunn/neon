@@ -27,6 +27,8 @@ Run `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm build` before y
 
 Cloudflare Workers Builds deploys `main` to the `neon-editor` Worker at zachdunn.com/neon, using the root `wrangler.jsonc`. Its build command is `pnpm build:worker`, set in the Cloudflare dashboard. If you move build output or rename that script, update the dashboard too.
 
+The editor uses path routes (`/neon`, `/neon/new`, `/neon/sign/<slug>`, built in `apps/editor/src/routes.ts`). Each one must also be listed in `apps/editor/deploy/_redirects`, which serves `index.html` for it; any other path gets the 404 page. Old hash links (`/neon#<slug>`) are rewritten to their path on load.
+
 ## Commits and pull requests
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for every commit message and every pull request title. Pull requests are squash-merged, so the title becomes the commit on `main`.
