@@ -6,6 +6,7 @@ export const surfaces = {
   metal: 'Brushed metal',
   glass: 'Fluted glass',
   mahogany: 'Mahogany',
+  billboard: 'Billboard',
   plants: 'Plant wall',
   floating: 'Floating'
 } as const;

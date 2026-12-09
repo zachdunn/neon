@@ -30,6 +30,7 @@ const input=(id:string)=>el<HTMLInputElement>(id);
 const num=(id:string)=>Number(input(id).value);
 let project:Project=presets[0].create(),selected:string|null=null,mode='orbit',powered=true;
 let renderer:THREE.WebGLRenderer,composer:EffectComposer,bloom:UnrealBloomPass,scene:THREE.Scene,camera:THREE.PerspectiveCamera,controls:OrbitControls,group:THREE.Group,lights:THREE.Group,wallMesh:THREE.Mesh;
+let billboardFrame:THREE.Group|undefined;
 let foliage:THREE.Group|undefined;
 let observer:ResizeObserver;
 let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.DirectionalLight;
@@ -375,6 +376,11 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    foliage=plantFronds();
    wallMesh.add(foliage);
  }
+ if(project.wall==='billboard'&&!billboardFrame){
+   billboardFrame=makeBillboardFrame();
+   wallMesh.add(billboardFrame);
+ }
+ if(billboardFrame)billboardFrame.visible=project.wall==='billboard';
  if(foliage)foliage.visible=project.wall==='plants';
  wallMesh.visible=project.wall!=='floating';
  renderer.shadowMap.needsUpdate=wallMesh.visible;
@@ -398,6 +404,26 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
+function makeBillboardFrame(){
+ const frame=new THREE.Group();
+ const steel=new THREE.MeshStandardMaterial({color:0x49535a,metalness:.62,roughness:.58});
+ function beam(x:number,y:number,z:number,width:number,height:number,depth:number,angle=0){
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),steel);
+   mesh.position.set(x,y,z);
+   mesh.rotation.z=angle;
+   frame.add(mesh);
+ }
+ for(const x of [-1.68,1.68]){
+   beam(x,-1.65,-.55,.18,5.5,.18);
+ }
+ for(const y of [-2.72,-1.85,1]){
+   beam(0,y,-.68,4.8,.08,.09);
+ }
+ for(let i=0;i<4;i++){
+   beam((i-1.5)*1.16,-2.285,-.68,.055,1.45,.06,(i%2?1:-1)*Math.atan2(1.16,.87));
+ }
+ return frame;
+}
 function makeWall(surface:WallFinish,loads:Promise<unknown>[]){
  const loader=new THREE.TextureLoader();
  function map(kind:string){
@@ -414,6 +440,7 @@ function makeWall(surface:WallFinish,loads:Promise<unknown>[]){
  const base={map:map('color'),lightMap:wallLight.texture};
  switch(surface){
    case 'marble': return new THREE.MeshPhysicalMaterial({...base,color:0xe2e0dd,roughness:.52,clearcoat:.10,clearcoatRoughness:.45});
+   case 'billboard': return new THREE.MeshStandardMaterial({...base,metalness:.28,roughness:.64});
    case 'metal': return new THREE.MeshStandardMaterial({...base,metalness:.87,roughness:.43});
    case 'glass': return new THREE.MeshPhysicalMaterial({...base,roughness:.22,transmission:.28,
      thickness:.46,ior:1.5,bumpMap:map('height'),bumpScale:.012});
