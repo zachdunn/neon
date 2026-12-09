@@ -47,10 +47,10 @@ Run `pnpm typecheck` to check TypeScript in every package and `pnpm build:worker
 
 | Path | Package | What's in it |
 | --- | --- | --- |
-| `apps/editor` | `@neon/editor` | The web app: three.js scene, Shape and Light editors, gallery, autosave and WebMCP tools |
-| `packages/sign` | `@neon/sign` | The sign model with no UI: tubes, lettering, tube paths, SVG import, presets and wall finishes |
+| `apps/editor` | `@neon-signs/editor` | The web app: three.js scene, Shape and Light editors, gallery, autosave and WebMCP tools |
+| `packages/sign` | `@neon-signs/sign` | The sign model with no UI: tubes, lettering, tube paths, SVG import, presets and wall finishes |
 
-`@neon/sign` ships TypeScript source and the editor imports it directly, so there's no separate build step.
+`@neon-signs/sign` ships TypeScript source and the editor imports it directly, so there's no separate build step.
 
 ## Contributing
 

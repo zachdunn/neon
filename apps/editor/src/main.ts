@@ -1,5 +1,5 @@
 import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
-import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,type Project,type Point,type Tube,type LetterStyle} from '@neon/sign';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';

@@ -1,4 +1,4 @@
-import type {Tube} from '@neon/sign';
+import type {Tube} from '@neon-signs/sign';
 
 type Layer={id:string,label:string,color:string,children:Map<string,Layer>};
 export const groupLabel=(t:Tube,id:string)=>t.textGroup?.id===id?t.textGroup.label:'Group';

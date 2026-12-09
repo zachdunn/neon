@@ -6,8 +6,8 @@ Guidance for coding agents and contributors working in this repository.
 
 Neon is a browser editor for neon signs, built with Vite, TypeScript and three.js. It's a pnpm workspace:
 
-- `apps/editor` (`@neon/editor`): the web app. `src/main.ts` holds editor state and UI wiring; `src/webmcp.ts` exposes WebMCP tools for browser agents.
-- `packages/sign` (`@neon/sign`): the sign model with no UI (tubes, lettering, tube paths, SVG import, presets, wall finishes). It ships TypeScript source; there's no build step.
+- `apps/editor` (`@neon-signs/editor`): the web app. `src/main.ts` holds editor state and UI wiring; `src/webmcp.ts` exposes WebMCP tools for browser agents.
+- `packages/sign` (`@neon-signs/sign`): the sign model with no UI (tubes, lettering, tube paths, SVG import, presets, wall finishes). It ships TypeScript source; there's no build step.
 
 ## Commands
 

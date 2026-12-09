@@ -1,6 +1,6 @@
 // WebMCP tools let a browser agent read and edit the open sign directly.
 // Spec: https://webmachinelearning.github.io/webmcp/ (draft, origin trial in Chrome).
-import {lettering,selectionId,tube,presets,svgTubes,type LetterStyle,type Point,type Project,type Tube} from '@neon/sign';
+import {lettering,selectionId,tube,presets,svgTubes,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
 import {surfaces,type Surface} from './surfaces';
 
 type ToolAnnotations={readOnlyHint?:boolean;untrustedContentHint?:boolean;consequentialHint?:boolean};

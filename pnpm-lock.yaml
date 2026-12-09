@@ -187,7 +187,7 @@ importers:
 
   apps/editor:
     dependencies:
-      '@neon/sign':
+      '@neon-signs/sign':
         specifier: workspace:*
         version: link:../../packages/sign
       three:
