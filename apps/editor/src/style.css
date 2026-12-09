@@ -253,6 +253,16 @@ dialog input{font:16px TikTokSans,sans-serif;letter-spacing:0}
 .style-art.effect-buzz{animation:fx-buzz 2.6s infinite}
 @media(prefers-reduced-motion:reduce){.style-art{animation:none!important}}
 
+/* Scene preset tiles: the wall at its room light, with a tube glowing at its bloom. */
+.tiles.scene-presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.tiles.scene-presets .tile{padding:5px 5px 6px;gap:4px;font-size:12px}
+.tiles.scene-presets .tile-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.scene-art{position:relative;display:grid;place-items:center;width:100%;height:34px;overflow:hidden;border-radius:3px;background:#101110}
+.scene-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scene-art::after{content:'';position:absolute;inset:0;background:rgb(8 8 10 / var(--dim))}
+.scene-art.floating{background:repeating-conic-gradient(#383936 0 25%,#242522 0 50%) 0 0/8px 8px}
+.scene-art i{position:relative;z-index:1;width:26px;height:4px;border-radius:3px;background:#ffd0e6;box-shadow:0 0 var(--bloom) #ff4fae,0 0 2px #ff9fcf}
+
 /* Export menu: one tile per format. */
 .popover.export-menu{width:300px}
 .export-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
