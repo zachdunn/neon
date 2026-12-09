@@ -27,7 +27,7 @@ export function renderLayers(panel:HTMLElement,tubes:Tube[],selected:Set<string>
       name.className='layer-name';name.textContent=layer.label;name.style.color=layer.color;
       if(name instanceof HTMLButtonElement){
         name.setAttribute('aria-pressed',String(selected.has(layer.id)));
-        name.onclick=e=>select(layer.id,e.shiftKey);
+        name.onclick=e=>select(layer.id,e.shiftKey || e.metaKey || e.ctrlKey);
       }
       row.append(name);li.append(row);
       if(layer.children.size){

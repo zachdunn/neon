@@ -51,7 +51,9 @@ const multiIds=new Set<string>();
 const matchesSelection=(t:Tube)=>t.id===selected || selectionId(t)===selected;
 const current=()=>project.tubes.find(matchesSelection);
 const selectedGroupId=()=>{const t=current();return t?selectionId(t):selected};
+/** Every tube the object settings act on: the selected object, or all of a multi-selection. */
 function selectedTubes(){
+  if(multiIds.size)return project.tubes.filter(t=>multiIds.has(selectionId(t)));
   const id=selectedGroupId();
   return project.tubes.filter(t=>selectionId(t)===id);
 }
@@ -608,28 +610,29 @@ function sync(){
  el('multi-bar').hidden=mode!=='select' || multiIds.size<2;
  el('multi-count').textContent=multiIds.size+' selected';
  el<HTMLButtonElement>('make-group').disabled=multiIds.size<2;
- el('object-bar').hidden=!!multiIds.size || (!selected && mode!=='draw');
- el('ungroup').hidden=!current()?.groups?.length;
- if(shaping || !selected){el('object-bar').style.left='';el('object-bar').style.top=''}
- refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title-text').textContent=project.name;const t=current();const v=t||brush;
- el('smoothing-label').hidden=!!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
+ const many=multiIds.size>1;
+ el('object-bar').hidden=!many && !selected && mode!=='draw';
+ el('ungroup').hidden=many || !current()?.groups?.length;
+ if(shaping || !selected && !many){el('object-bar').style.left='';el('object-bar').style.top=''}
+ refreshSelection();input('show-mounts').checked=project.showMounts!==false;input('show-mounts').disabled=project.wall==='floating';el('title-text').textContent=project.name;const t=current();const members=selectedTubes();const v=t||(many?members[0]:undefined)||brush;
+ el('smoothing-label').hidden=many || !!t?.groups?.length || !!t && t.smoothing===undefined && t.name!=='Freehand tube';
  const svgFace=selectedTubes().find(member=>member.holes);
- el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
+ el('svg-style-row').hidden=many || !svgFace || !!t?.groups?.length;
  el<HTMLSelectElement>('svg-style').value=svgFace?.svgStyle ?? 'solid';
- el<HTMLSelectElement>('object-effect').value=t?.effect ?? '';
- el('object-title').textContent=t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
+ el<HTMLSelectElement>('object-effect').value=many?(members.every(m=>m.effect===members[0].effect)?members[0].effect ?? '':''):t?.effect ?? '';
+ el('object-title').textContent=many?multiIds.size+' objects':t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
  input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);input('wall-'+project.wall).checked=true;
  const groupId=selectedGroupId();
- el('delete-label').textContent=t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
+ el('delete-label').textContent=many?'Delete '+multiIds.size:t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
  renderLayers(el('layers'),project.tubes,selectionKeys(),(id,shift)=>{
    setMode('select');
    const ids=shift?selectionKeys():new Set<string>();
    if(!ids.delete(id))ids.add(id);
    selectObjects(ids);
  },ungroupLayer);
- el<HTMLButtonElement>('delete').disabled=!t;el<HTMLButtonElement>('duplicate').disabled=!t;values()
+ el<HTMLButtonElement>('delete').disabled=!t && !many;el<HTMLButtonElement>('duplicate').disabled=!t && !many;values()
 }
 function selectionKeys(){
   const id=selectedGroupId();
@@ -1075,7 +1078,7 @@ el('anim-shuffle').onclick=()=>{
   setAnimation({seed:seed%animationLimits.seed.max+1});recordEdit();
 };
 el('anim-play').onclick=()=>{previewPlaying=!previewPlaying;syncAnimationControls()};
-for(const [id,key] of [['color','color'],['diam','radius'],['emit','emission'],['depth','depth']] as const){input(id).oninput=()=>{for(const target of selected?selectedTubes():[brush]){if(key==='color')target.color=input(id).value;else target[key]=num(id)}rebuild()};input(id).onchange=()=>{sync();recordEdit()}}
+for(const [id,key] of [['color','color'],['diam','radius'],['emit','emission'],['depth','depth']] as const){input(id).oninput=()=>{for(const target of selected || multiIds.size?selectedTubes():[brush]){if(key==='color')target.color=input(id).value;else target[key]=num(id)}rebuild()};input(id).onchange=()=>{sync();recordEdit()}}
 el<HTMLSelectElement>('smoothing').onchange=()=>{
   const width=num('smoothing');
   const t=current();
@@ -1264,7 +1267,12 @@ el('duplicate').onclick=()=>{const members=selectedTubes();if(!members.length)re
  const ids=new Map<string,string>();
  const copyId=(id:string)=>{if(!ids.has(id))ids.set(id,crypto.randomUUID());return ids.get(id)!};
  const copies=members.map((t):Tube=>({...structuredClone(t),id:crypto.randomUUID(),groupId:t.groupId && copyId(t.groupId),groups:t.groups?.map(copyId),textGroup:t.textGroup && {...t.textGroup,id:copyId(t.textGroup.id)},...offsetGeometry(t,.15,-.15)}));
- project.tubes.push(...copies);selected=selectionId(copies[0]);sync();rebuild();recordEdit()};
+ project.tubes.push(...copies);
+ const keys=new Set(copies.map(selectionId));
+ multiIds.clear();
+ if(keys.size>1){selected=null;for(const key of keys)multiIds.add(key)}
+ else selected=[...keys][0];
+ sync();rebuild();recordEdit()};
 el('undo').onclick=()=>stepHistory(-1);
 el('redo').onclick=()=>stepHistory(1);
 document.addEventListener('keydown',event=>{
@@ -1285,6 +1293,12 @@ document.addEventListener('keydown',event=>{
     return;
   }
   const key=event.key.toLowerCase();
+  if(key==='a' && !event.shiftKey && project.tubes.length){
+    event.preventDefault();
+    setMode('select');
+    selectObjects(new Set(project.tubes.map(selectionId)));
+    return;
+  }
   if(key==='g' && !textDialog.open){
     const action=event.shiftKey?el('ungroup'):el('make-group');
     if(event.shiftKey?current()?.groups?.length:multiIds.size>1){
