@@ -15,6 +15,19 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Live laugh love in glowing script on a green plant wall">
   <meta name="twitter:card" content="summary_large_image">
+  <style>
+    /* Match the editor's frame while the module loads, so the page doesn't
+       flash white or reflow from a plain status page into the app. */
+    html{color-scheme:dark;background:#121310;color:#eeede7}
+    body{margin:0}
+    .boot{min-height:100dvh;display:grid;grid-template-rows:62px 1fr;font:15px system-ui,sans-serif}
+    .boot::before{content:'';border-bottom:1px solid #383935}
+    .boot>div{display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+    .boot p{margin:0;color:#aaa9a1;opacity:0;animation:boot-in .3s .6s forwards}
+    .boot button{font:inherit;color:#20211d;background:#eeede7;border:0;border-radius:5px;padding:8px 11px;cursor:pointer}
+    @keyframes boot-in{to{opacity:1}}
+    @media(max-width:720px){.boot{grid-template-rows:54px 1fr}}
+  </style>
   <script>
     // Normalize the address even when a deployment interrupts the module load.
     if (location.pathname === '/neon/') {
@@ -29,15 +42,17 @@
     function showRecovery() {
       const status = document.getElementById('startup-status');
       if (status) status.textContent = 'The editor could not load. Reload to get the latest version.';
+      const reload = document.getElementById('startup-reload');
+      if (reload) reload.hidden = false;
     }
   </script>
 </head>
 <body>
-  <div id="app"><main style="padding:2rem;font:16px/1.5 system-ui">
-    <p id="startup-status">Opening Neon…</p>
-    <button type="button" onclick="location.reload()">Reload editor</button>
+  <div id="app"><main class="boot"><div>
+    <p id="startup-status" role="status">Opening Neon…</p>
+    <button id="startup-reload" type="button" onclick="location.reload()" hidden>Reload editor</button>
     <noscript>Enable JavaScript to use the editor.</noscript>
-  </main></div>
+  </div></main></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

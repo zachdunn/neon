@@ -358,7 +358,14 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  wallMesh.position.z=-num('gap');
  if(project.wall!=='floating'){
    const wall=wallMaterial(project.wall);
-   wallMesh.material=wall.faces;
+   if(wall.ready || !wallMesh.userData.surface){
+     wallMesh.material=wall.faces;wallMesh.userData.surface=project.wall;
+   }else{
+     // Keep the current finish until the new textures arrive instead of
+     // flashing an untextured wall.
+     const surface=project.wall;
+     void wall.loaded.then(()=>{if(project.wall===surface)rebuild()});
+   }
    // White stone needs less additive spill to retain detail beside the tube.
    const spillGain=project.wall==='marble'?.14:1;
    wall.front.lightMapIntensity=powered?num('spill')*spillGain:0;
@@ -368,10 +375,13 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
-function makeWall(surface:WallFinish){
+function makeWall(surface:WallFinish,loads:Promise<unknown>[]){
  const loader=new THREE.TextureLoader();
  function map(kind:string){
-   const texture=loader.load(materialUrl(surface,kind));
+   let settle!:()=>void;
+   // A failed image still settles, so a missing map never holds the wall back.
+   loads.push(new Promise<void>(done=>settle=done));
+   const texture=loader.load(materialUrl(surface,kind),()=>settle(),undefined,()=>settle());
    texture.wrapS=texture.wrapT=surface==='plants'?THREE.MirroredRepeatWrapping:THREE.RepeatWrapping;
    if(surface==='brick'||surface==='concrete')texture.repeat.set(2.4,1.6);
    texture.anisotropy=4;
@@ -401,11 +411,15 @@ function makeWall(surface:WallFinish){
    normalScale:new THREE.Vector2(.8,.8)
  });
 }
-const wallMaterials=new Map<WallFinish,ReturnType<typeof wallFaces>>();
+type WallMaterial=ReturnType<typeof wallFaces>&{ready:boolean,loaded:Promise<void>};
+const wallMaterials=new Map<WallFinish,WallMaterial>();
 function wallMaterial(surface:WallFinish){
  let material=wallMaterials.get(surface);
  if(!material){
-   material=wallFaces(makeWall(surface));
+   const loads:Promise<unknown>[]=[];
+   const faces=wallFaces(makeWall(surface,loads));
+   const entry:WallMaterial={...faces,ready:false,loaded:Promise.all(loads).then(()=>{entry.ready=true})};
+   material=entry;
    wallMaterials.set(surface,material);
  }
  return material;
@@ -473,15 +487,45 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
    'luminance( texel.xyz )','max(luminance(texel.rgb), 0.9 * max(texel.r, max(texel.g, texel.b)))'
  );
  bloom.materialHighPassFilter.uniforms.smoothWidth.value=.24;
- composer.addPass(bloom);composer.addPass(new OutputPass());observer=new ResizeObserver(()=>{const b=el('render').getBoundingClientRect();if(b.width&&b.height){renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);scaleHalo();camera.aspect=b.width/b.height;camera.updateProjectionMatrix();matchDraftFraming()}});observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{scaleHalo();updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(time=>{
+ composer.addPass(bloom);composer.addPass(new OutputPass());
+ observer=new ResizeObserver(entries=>{
+   for(const entry of entries){
+     if(entry.target!==el('render'))continue;
+     const b=entry.target.getBoundingClientRect();
+     if(!b.width || !b.height)continue;
+     renderer.setSize(b.width,b.height);composer.setSize(b.width,b.height);scaleHalo();
+     camera.aspect=b.width/b.height;viewShift=NaN;
+     // Resizing clears the canvas after this frame was drawn. Draw again before
+     // the browser paints so a resize never flashes an empty or stretched frame.
+     renderFrame();
+   }
+   matchDraftFraming();
+ });
+ observer.observe(el('render'));observer.observe(el('viewport'));controls.addEventListener('change',()=>{scaleHalo();updateCompass();matchDraftFraming()});updateCompass();bindPointer();renderer.setAnimationLoop(time=>{
    if(el('editor').hidden){sampleStart=undefined;return}
-   controls.update();positionSelection();
+   controls.update();
    // Count the whole displayed frame, including shadows and postprocessing.
    renderer.info.autoReset=Boolean(metrics.hidden);
    if(!metrics.hidden)renderer.info.reset();
-   composer.render();
+   renderFrame();
    if(!metrics.hidden)updateMetrics(time);
  });
+}
+// The canvas spans the whole editor. When the scene drawer narrows the
+// viewport, shift the projection so the sign stays centered in what is visible.
+let viewShift=0;
+function fitViewToStage(){
+  const canvas=renderer.domElement;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  const shift=shaping || !width?0:Math.max(0,(width-el('viewport').clientWidth)/2);
+  if(shift===viewShift)return;
+  viewShift=shift;
+  if(shift)camera.setViewOffset(width,height,shift,0,width,height);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+function renderFrame(){
+  fitViewToStage();positionSelection();composer.render();
 }
 function sync(){
  if(shaping)draft.render();
@@ -559,8 +603,20 @@ function open(p:Project,draft?:Draft){
   el('back').hidden=false;document.body.classList.add('editing');setView(shaping);
   try{
     if(!renderer)init();
-    resetView();setMode(shaping?'select':'orbit');sync();rebuild();
+    resetView();setMode(shaping?'select':'orbit');sync();rebuild();revealWhenReady();
   }catch(e){el('status').textContent='3D renderer unavailable: '+String(e)}
+}
+// Hold the canvas back until the wall's textures arrive, then fade it in,
+// so a sign never appears on a blank wall that pops in a moment later.
+let revealTicket=0;
+function revealWhenReady(){
+  const ticket=++revealTicket;
+  const stage=el('render');
+  const wall=project.wall==='floating'?undefined:wallMaterial(project.wall);
+  if(!wall || wall.ready){stage.classList.remove('loading');return}
+  stage.classList.add('loading');
+  const timeout=new Promise(done=>setTimeout(done,2500));
+  void Promise.race([wall.loaded,timeout]).then(()=>{if(ticket===revealTicket)stage.classList.remove('loading')});
 }
 const newDialog=el<HTMLDialogElement>('new-dialog');
 function startFresh(){
@@ -591,10 +647,17 @@ function presetUrl(slug?:string){
 function showGallery(){
   history.replaceState({neonGallery:true},'');
   const ticket=++navigation;
+  const home=el('home');
   const saved=el('saved-gallery');
   saved.replaceChildren();
   el('saved-section').hidden=true;
   el('presets-heading').hidden=true;
+  el('gallery-status').textContent='';
+  // Saved signs sit above the starters. Wait briefly for them so the starter
+  // cards don't jump down once local storage answers.
+  home.setAttribute('aria-busy','true');
+  const settle=()=>{if(ticket===navigation)home.removeAttribute('aria-busy')};
+  setTimeout(settle,400);
   void listDrafts().then(drafts=>{
     if(ticket!==navigation || !drafts.length)return;
     const dateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
@@ -616,7 +679,7 @@ function showGallery(){
     el('presets-heading').hidden=false;
   }).catch(()=>{
     if(ticket===navigation)el('gallery-status').textContent='Locally saved signs could not be loaded.';
-  });
+  }).finally(settle);
 
   document.body.classList.remove('editing');
   el('title').textContent='Gallery';
@@ -693,9 +756,19 @@ for(const preset of presets){
   };
   el('gallery').append(card);
 }
-el('back').onclick=()=>{
+function goHome(){
+  if(el('editor').hidden && !el('home').hidden){scrollTo({top:0,behavior:'smooth'});return}
   history.pushState({neonGallery:true},'',presetUrl());
   showGallery();
+  scrollTo({top:0});
+}
+el('back').onclick=goHome;
+const homeLink=el<HTMLAnchorElement>('home-link');
+homeLink.href=presetUrl().href;
+homeLink.onclick=event=>{
+  if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button!==0)return;
+  event.preventDefault();
+  goHome();
 };
 window.addEventListener('popstate',openFromUrl);
 function activateOrbit(){
@@ -779,12 +852,12 @@ app.addEventListener('drop',event=>{
   let anchor:Point=[0,0];
   const stage=el('viewport');
   if(!el('editor').hidden && stage.contains(event.target as Node)){
-    const b=stage.getBoundingClientRect();
     if(shaping){
       const svg=document.querySelector<SVGSVGElement>('#draft')!;
       const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
       anchor=[p.x,-p.y];
     }else if(camera){
+      const b=renderer.domElement.getBoundingClientRect();
       const ray=new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2((event.clientX-b.left)/b.width*2-1,1-(event.clientY-b.top)/b.height*2),camera);
       const point=ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,0,1),-brush.depth),new THREE.Vector3());
@@ -993,19 +1066,26 @@ c.addEventListener('pointerdown',e=>{if(mode==='orbit' || e.button!==0 || !e.isP
 c.addEventListener('pointermove',e=>{if(!active){if(mode==='select')c.style.cursor=cast(e).intersectObjects(group.children).length?'grab':'';return}if(mode==='select')c.style.cursor='grabbing';const p=point(e,active.depth);if(!p)return;if(mode==='draw'){const last=active.points.at(-1)!;if(Math.hypot(p.x-last[0],p.y-last[1])<.025)return;if(active.points.length===2 && Math.hypot(last[0]-active.points[0][0],last[1]-active.points[0][1])<.002)active.points.pop();active.points.push([p.x,p.y])}else if(start){const dx=p.x-start.x,dy=p.y-start.y;for(const {tube,geometry} of originals)Object.assign(tube,offsetGeometry(geometry,dx,dy))}rebuild()});
 const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active){finishStroke();recordEdit()}active=null;start=null;originals=[];sync()};c.addEventListener('pointerup',finish);c.addEventListener('pointercancel',finish)}
 function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-el('png').onclick=()=>{
+// Render a still of the visible stage. The live canvas can be smaller (the
+// Shape preview) or wider (under the scene drawer) than what the person sees.
+function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T):T{
   const size=renderer.getSize(new THREE.Vector2());
-  function resize(width:number,height:number){
-    renderer.setSize(width,height);composer.setSize(width,height);
+  const stage=el('viewport');
+  const resize=(width:number,height:number)=>{
+    renderer.setSize(width,height,false);composer.setSize(width,height);
     camera.aspect=width/height;camera.updateProjectionMatrix();
-  }
+  };
+  camera.clearViewOffset();viewShift=0;
   try{
-    if(shaping)resize(el('viewport').clientWidth,el('viewport').clientHeight);
+    resize(stage.clientWidth,stage.clientHeight);
     composer.render();
-    renderer.domElement.toBlob(blob=>{if(blob)save(blob,'neon.png')});
+    return read(renderer.domElement);
   }finally{
-    if(shaping)resize(size.x,size.y);
+    resize(size.x,size.y);scaleHalo();viewShift=NaN;
   }
+}
+el('png').onclick=()=>{
+  renderStill(canvas=>canvas.toBlob(blob=>{if(blob)save(blob,'neon.png')}));
 };
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');
 el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),'neon.glb')},e=>{el('status').textContent=String(e)},{binary:true})};
@@ -1042,23 +1122,15 @@ registerWebMcp({
   redo:()=>stepHistory(1),
   snapshot:maxSide=>new Promise((resolve,reject)=>{
     if(!renderer){reject(new Error('3D renderer unavailable.'));return}
-    const size=renderer.getSize(new THREE.Vector2());
-    const resize=(width:number,height:number)=>{
-      renderer.setSize(width,height);composer.setSize(width,height);
-      camera.aspect=width/height;camera.updateProjectionMatrix();
-    };
     try{
-      // The Shape view hides the 3D canvas, so render at the stage size as the PNG export does.
-      if(shaping)resize(el('viewport').clientWidth,el('viewport').clientHeight);
-      composer.render();
-      const source=renderer.domElement;
-      const scale=Math.min(1,maxSide/Math.max(source.width,source.height));
-      const canvas=document.createElement('canvas');
-      canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
-      canvas.getContext('2d')!.drawImage(source,0,0,canvas.width,canvas.height);
-      resolve(canvas.toDataURL('image/jpeg',.85));
+      resolve(renderStill(source=>{
+        const scale=Math.min(1,maxSide/Math.max(source.width,source.height));
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+        canvas.getContext('2d')!.drawImage(source,0,0,canvas.width,canvas.height);
+        return canvas.toDataURL('image/jpeg',.85);
+      }));
     }catch(error){reject(error)}
-    finally{if(shaping)resize(size.x,size.y)}
   })
 });
 openFromUrl();
