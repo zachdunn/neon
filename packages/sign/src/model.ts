@@ -1,4 +1,4 @@
-import type {Surface} from './surfaces';
+import type {Surface} from './walls';
 export type Point = [number,number];
 export type Tube = {id:string; name:string; groupId?:string; groups?:string[]; textGroup?:{id:string;label:string}; points:Point[]; holes?:Point[][]; svgStyle?:'solid'|'outline'; svgBorder?:boolean; color:string; radius:number; emission:number; depth:number; bend?:"rounded"; smoothing?:number};
 // Manual groups wrap existing objects, including glyphs and imported logos.

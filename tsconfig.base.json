@@ -9,9 +9,7 @@
       "ES2022",
       "DOM"
     ],
-    "skipLibCheck": true
-  },
-  "include": [
-    "src"
-  ]
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  }
 }

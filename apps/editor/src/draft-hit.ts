@@ -1,4 +1,4 @@
-import type {Point,Tube} from './model';
+import type {Point,Tube} from '@neon/sign';
 
 // Resolve touch proximity in screen pixels so zooming never shrinks the hit area.
 export function draftHit(svg:SVGSVGElement,event:PointerEvent,tubes:Tube[]){

@@ -183,8 +183,13 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  apps/editor:
     dependencies:
+      '@neon/sign':
+        specifier: workspace:*
+        version: link:../../packages/sign
       three:
         specifier: ^0.180.0
         version: 0.180.0
@@ -198,6 +203,19 @@ importers:
       vite:
         specifier: ^7.0.0
         version: 7.3.8
+
+  packages/sign:
+    dependencies:
+      three:
+        specifier: ^0.180.0
+        version: 0.180.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.180.0
+        version: 0.180.0
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
 
 packages:
 
