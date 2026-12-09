@@ -13,7 +13,7 @@
     }
   ],
   "assets": {
-    "directory": "./dist-worker",
+    "directory": "./apps/editor/dist-worker",
     "html_handling": "none",
     "not_found_handling": "404-page"
   }

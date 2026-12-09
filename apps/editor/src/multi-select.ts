@@ -1,4 +1,4 @@
-import {offsetGeometry,selectionId,type Point,type Tube} from './model';
+import {offsetGeometry,selectionId,type Point,type Tube} from '@neon/sign';
 
 import type {ScreenBounds} from './marquee';
 

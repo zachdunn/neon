@@ -1,5 +1,6 @@
 import {FontLoader} from 'three/addons/loaders/FontLoader.js';
-import fontSource from 'three/examples/fonts/helvetiker_regular.typeface.json?raw';
+// three.js stopped publishing its example fonts to npm, so Helvetiker is vendored (MgOpen license beside it).
+import fontSource from './letterforms/helvetiker.json?raw';
 import evening from './letterforms/evening.json';
 import hershey from './letterforms/hershey.json';
 import {tube,type Tube,type Point} from './model';

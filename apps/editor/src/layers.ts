@@ -1,4 +1,4 @@
-import type {Tube} from './model';
+import type {Tube} from '@neon/sign';
 
 type Layer={id:string,label:string,color:string,children:Map<string,Layer>};
 export const groupLabel=(t:Tube,id:string)=>t.textGroup?.id===id?t.textGroup.label:'Group';
@@ -37,7 +37,7 @@ export function renderLayers(panel:HTMLElement,tubes:Tube[],selected:Set<string>
         toggle.setAttribute('aria-label','Members of '+layer.label);
         const show=(open:boolean)=>{childList.hidden=!open;toggle.setAttribute('aria-expanded',String(open))};
         show(expanded.has(layer.id));
-        toggle.onclick=()=>show(childList.hidden);
+        toggle.onclick=()=>show(Boolean(childList.hidden));
         row.prepend(toggle);
         const release=document.createElement('button');
         release.className='layer-ungroup';release.textContent='Ungroup';

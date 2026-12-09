@@ -1,3 +1,4 @@
+/** Wall finishes a sign can hang on, with their display names. */
 export const surfaces = {
   brick: 'Brick',
   concrete: 'Concrete',
@@ -11,11 +12,3 @@ export const surfaces = {
 
 export type Surface = keyof typeof surfaces;
 export type WallFinish = Exclude<Surface, 'floating'>;
-
-export function materialAsset(filename:string){
-  return new URL(/* @vite-ignore */ '../materials/'+filename,import.meta.url).href;
-}
-
-export function materialUrl(surface: WallFinish, map = 'color') {
-  return materialAsset(surface+'-'+map+'.jpg');
-}

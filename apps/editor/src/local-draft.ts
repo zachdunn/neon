@@ -1,4 +1,4 @@
-import type {Project,Tube} from './model';
+import type {Project,Tube} from '@neon/sign';
 
 export type DraftState={
   project:Project;

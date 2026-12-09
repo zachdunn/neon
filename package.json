@@ -1,21 +1,16 @@
 {
-  "name": "tube-works",
+  "name": "neon",
   "private": true,
+  "description": "Design a neon sign in the browser and see how it lights the wall.",
+  "license": "MIT",
+  "repository": "github:zachdunn/neon",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build --base=./",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "build:worker": "vite build --base=/neon/ --outDir dist-worker/neon && cp deploy/404.html dist-worker/neon/404.html && cp deploy/_redirects deploy/_headers dist-worker/"
-  },
-  "dependencies": {
-    "three": "^0.180.0"
-  },
-  "devDependencies": {
-    "@types/three": "^0.180.0",
-    "typescript": "^5.9.0",
-    "vite": "^7.0.0"
+    "dev": "pnpm --filter @neon/editor dev",
+    "build": "pnpm --filter @neon/editor build",
+    "build:worker": "pnpm --filter @neon/editor build:worker",
+    "preview": "pnpm --filter @neon/editor preview",
+    "typecheck": "pnpm -r typecheck"
   },
   "packageManager": "pnpm@12.28.0"
 }

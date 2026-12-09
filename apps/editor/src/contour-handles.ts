@@ -1,4 +1,4 @@
-import type {Point} from './model';
+import type {Point} from '@neon/sign';
 
 const distance=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 

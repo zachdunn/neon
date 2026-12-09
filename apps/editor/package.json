@@ -1,0 +1,23 @@
+{
+  "name": "@neon/editor",
+  "private": true,
+  "description": "The Neon sign editor web app.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "build:worker": "vite build --base=/neon/ --outDir dist-worker/neon && cp deploy/404.html dist-worker/neon/404.html && cp deploy/_redirects deploy/_headers dist-worker/"
+  },
+  "dependencies": {
+    "@neon/sign": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

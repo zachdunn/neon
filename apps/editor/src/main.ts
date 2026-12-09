@@ -1,5 +1,5 @@
 import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
-import {svgTubes} from './svg-import';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,type Project,type Point,type Tube,type LetterStyle} from '@neon/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -10,10 +10,7 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {blankProject,presets} from './presets';
-import {displayTubes,selectionId,offsetGeometry,tube,type Project,type Point,type Tube} from './model';
 import {bracketPositions} from './bracket-placement';
-import {tubePath} from './tube-path';
 import {wallGeometry,wallFaces} from './wall';
 import {WallLight} from './wall-light';
 import {workspace} from './workspace';
@@ -23,7 +20,6 @@ import {crossingObjects} from './marquee';
 import {bindMultiSelect} from './multi-select';
 import {draftHit} from './draft-hit';
 import {draftEditor} from './draft';
-import {lettering,type LetterStyle} from './lettering';
 import {registerWebMcp} from './webmcp';
 import './style.css';
 const app=document.querySelector<HTMLDivElement>('#app')!;
@@ -481,7 +477,7 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
    if(el('editor').hidden){sampleStart=undefined;return}
    controls.update();positionSelection();
    // Count the whole displayed frame, including shadows and postprocessing.
-   renderer.info.autoReset=metrics.hidden;
+   renderer.info.autoReset=Boolean(metrics.hidden);
    if(!metrics.hidden)renderer.info.reset();
    composer.render();
    if(!metrics.hidden)updateMetrics(time);

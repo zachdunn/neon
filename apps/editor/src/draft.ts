@@ -1,7 +1,6 @@
 import {contourHandles,dragContour} from './contour-handles';
-import {displayTubes,selectionId,offsetGeometry,type Tube,type Point} from './model';
+import {displayTubes,selectionId,offsetGeometry,tubePath,type Tube,type Point} from '@neon/sign';
 import {draftHit} from './draft-hit';
-import {tubePath} from './tube-path';
 
 type Hooks={
   tubes:()=>Tube[], selected:()=>string|null, multi:()=>ReadonlySet<string>, mode:()=>string,
