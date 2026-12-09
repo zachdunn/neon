@@ -477,7 +477,7 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
    if(el('editor').hidden){sampleStart=undefined;return}
    controls.update();positionSelection();
    // Count the whole displayed frame, including shadows and postprocessing.
-   renderer.info.autoReset=metrics.hidden;
+   renderer.info.autoReset=Boolean(metrics.hidden);
    if(!metrics.hidden)renderer.info.reset();
    composer.render();
    if(!metrics.hidden)updateMetrics(time);
