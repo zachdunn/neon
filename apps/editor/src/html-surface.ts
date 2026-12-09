@@ -25,13 +25,15 @@ const _mvp = new THREE.Matrix4();
 const _pixelToLocal = new THREE.Matrix4();
 const _viewport = new THREE.Matrix4();
 
+type MappedMaterial = THREE.Material & { map: THREE.Texture | null };
+
 /**
- * A plane in the scene that shows `element` and forwards pointer and keyboard
- * input to it. The plane is `width` world units wide; its height follows the
- * element's aspect ratio.
+ * A unit plane in the scene that shows `element` and forwards pointer and
+ * keyboard input to it. `place` sizes and positions the plane, then tells the
+ * browser where the element ended up.
  */
 export class HtmlSurface {
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, MappedMaterial>;
   private texture: THREE.DataTexture | null = null;
   private size = { width: 0, height: 0 };
   private readonly canvas: DrawableCanvas;
@@ -43,17 +45,14 @@ export class HtmlSurface {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     readonly element: HTMLElement,
-    private readonly width: number,
-    material: THREE.MeshStandardMaterialParameters = {},
+    material: MappedMaterial,
   ) {
     this.canvas = renderer.domElement as DrawableCanvas;
     this.canvas.setAttribute('content', 'drawable');
     element.setAttribute('drawable', '');
     this.canvas.append(element);
-    this.mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.9, ...material }),
-    );
+    material.transparent = true;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
     this.mesh.visible = false;
     this.canvas.addEventListener('paint', this.onPaint);
     this.canvas.requestPaint();
@@ -84,8 +83,6 @@ export class HtmlSurface {
       this.size = { width, height };
       this.mesh.material.map = texture;
       this.mesh.material.needsUpdate = true;
-      const aspect = this.element.offsetHeight / Math.max(1, this.element.offsetWidth);
-      this.mesh.scale.set(this.width, this.width * aspect, 1);
     }
     const gl = this.renderer.getContext() as ElementGL;
     const handle = (this.renderer.properties.get(this.texture) as { __webglTexture?: WebGLTexture })
@@ -94,22 +91,27 @@ export class HtmlSurface {
     this.renderer.state.bindTexture(gl.TEXTURE_2D, handle);
     try {
       gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.element);
-      this.mesh.visible = true;
     } catch {
-      // The element can lose its snapshot while it is being removed.
+      // The element can lose its snapshot while it is being hidden.
     }
     this.renderer.state.unbindTexture();
   }
 
-  /** Tell the browser where the element is drawn so clicks, selection and the caret line up. */
-  place(camera: THREE.Camera) {
-    if (!this.mesh.visible) return;
+  /**
+   * Size the plane to the element at `worldPerPixel` with its top left corner
+   * at `x, y, z`, then tell the browser where it is drawn so clicks, selection
+   * and the caret line up.
+   */
+  place(camera: THREE.Camera, x: number, y: number, z: number, worldPerPixel: number) {
     const canvas = this.canvas;
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       ew = this.element.offsetWidth,
       eh = this.element.offsetHeight;
-    if (!w || !h || !ew || !eh) return;
+    this.mesh.visible = this.texture !== null && Boolean(ew && eh);
+    if (!this.mesh.visible || !w || !h) return;
+    this.mesh.scale.set(ew * worldPerPixel, eh * worldPerPixel, 1);
+    this.mesh.position.set(x + (ew * worldPerPixel) / 2, y - (eh * worldPerPixel) / 2, z);
     // Element pixels to plane coordinates, then to clip space, then to canvas CSS pixels.
     _pixelToLocal.set(1 / ew, 0, 0, -0.5, 0, -1 / eh, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
     _viewport.set(w / 2, 0, 0, w / 2, 0, -h / 2, 0, h / 2, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -124,12 +126,7 @@ export class HtmlSurface {
     });
   }
 
-  dispose() {
-    this.canvas.removeEventListener('paint', this.onPaint);
-    this.mesh.removeFromParent();
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
-    this.texture?.dispose();
-    this.element.remove();
+  hide() {
+    this.mesh.visible = false;
   }
 }

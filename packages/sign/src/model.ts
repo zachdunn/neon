@@ -6,7 +6,7 @@ export type Tube = {
   name: string;
   groupId?: string;
   groups?: string[];
-  textGroup?: { id: string; label: string };
+  textGroup?: { id: string; label: string; style?: 'evening' | 'hershey' | 'outline' };
   points: Point[];
   holes?: Point[][];
   svgStyle?: 'solid' | 'outline';

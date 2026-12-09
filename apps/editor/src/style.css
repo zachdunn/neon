@@ -2307,110 +2307,84 @@ dialog .help-setting {
   transform: rotate(180deg);
 }
 
-/* The paper pattern for typing sign text on the wall (HTML-in-Canvas). It is
-   drawn into the WebGL scene, so the page never shows it directly. */
-.wall-composer {
+/* Sign text typed in place (HTML-in-Canvas). These elements are drawn into the
+   WebGL scene over the tubes, so the page never shows them directly. Glyphs
+   are invisible and spaced to match the neon; only the caret and selection
+   show, and the scene's bloom makes them glow. */
+.neon-type {
   box-sizing: border-box;
-  width: 520px;
-  padding: 22px 26px 18px;
+  width: max-content;
+  padding: 0;
+  color: transparent;
+  white-space: pre;
+  /* A steady white caret reads as one more lit tube. */
+  caret-color: #fff;
+  caret-animation: manual;
+  outline: none;
   border-radius: 6px;
-  background:
-    repeating-linear-gradient(0deg, transparent 0 27px, #8a74521f 27px 28px),
-    repeating-linear-gradient(90deg, transparent 0 27px, #8a74521f 27px 28px), #e8d9b8;
-  color: #3b3226;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+}
+.neon-type::selection,
+.neon-type ::selection {
+  background: color-mix(in srgb, var(--neon, #ff58ad) 30%, transparent);
+  color: transparent;
+}
+.neon-type .missing {
+  color: #ffffffa0;
+  text-decoration: wavy underline #ff6b6b;
+}
+.neon-type:empty::before {
+  content: attr(data-placeholder);
+  display: block;
+  width: 100%;
+  color: #ffffff55;
   font:
-    15px TikTokSans,
+    500 22px TikTokSans,
     system-ui,
     sans-serif;
-  box-shadow: inset 0 0 0 1px #00000014;
+  text-align: center;
 }
-.wall-composer[hidden] {
+.neon-type[hidden],
+.neon-type-bar[hidden] {
   display: none;
 }
-.wall-composer input[name='text'] {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 4px 2px 6px;
-  border: 0;
-  border-bottom: 2px dashed #3b322688;
-  background: transparent;
-  color: #241d14;
+.neon-type-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  color: #f1edf6;
   font:
-    600 34px TikTokSans,
+    500 13px TikTokSans,
     system-ui,
     sans-serif;
-  caret-color: #e2307f;
-  outline: none;
 }
-.wall-composer input[name='text']::placeholder {
-  color: #3b322666;
-}
-.wall-composer input[name='text']::selection {
-  background: #ff58ad55;
-}
-.wall-composer fieldset {
+.neon-type-bar [role='radiogroup'] {
   display: flex;
-  gap: 8px;
-  margin: 16px 0 0;
-  padding: 0;
-  border: 0;
-}
-.wall-composer legend {
-  float: left;
-  margin-right: 6px;
-  padding: 6px 0;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.7;
-}
-.wall-composer fieldset label {
-  padding: 5px 12px;
-  border: 1.5px solid #3b322655;
+  gap: 4px;
+  padding: 4px;
   border-radius: 999px;
-  cursor: pointer;
+  background: #121016e6;
+  box-shadow: 0 0 0 1px #ffffff1f;
 }
-.wall-composer fieldset label:has(:checked) {
-  border-color: #241d14;
-  background: #241d14;
-  color: #f3e7cf;
-}
-.wall-composer fieldset input {
-  position: absolute;
-  opacity: 0;
-}
-.wall-composer fieldset label:has(:focus-visible) {
-  outline: 2px solid #e2307f;
-}
-.wall-composer p {
-  min-height: 1.3em;
-  margin: 12px 0 0;
-  font-size: 13px;
-  opacity: 0.75;
-}
-.wall-composer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 6px;
-}
-.wall-composer button {
-  padding: 7px 16px;
-  border: 1.5px solid #241d14;
-  border-radius: 6px;
+.neon-type-bar button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
-  font:
-    500 14px TikTokSans,
-    system-ui,
-    sans-serif;
+  font: inherit;
   cursor: pointer;
 }
-.wall-composer button[type='submit'] {
-  background: #241d14;
-  color: #f3e7cf;
+.neon-type-bar button[aria-checked='true'] {
+  background: #f1edf6;
+  color: #121016;
 }
-.wall-composer button:disabled {
-  opacity: 0.4;
-  cursor: default;
+.neon-type-bar small {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #121016b3;
+  font-size: 12px;
+  opacity: 0.85;
 }

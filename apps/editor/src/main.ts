@@ -29,6 +29,7 @@ import {
   tube,
   tubePath,
   lettering,
+  letterLayout,
   animator,
   animates,
   defaultAnimation,
@@ -53,7 +54,7 @@ import {
 } from '@neon-signs/sign';
 import { plantFronds } from './plant-fronds';
 import { htmlInCanvas } from './html-surface';
-import { WallComposer } from './wall-composer';
+import { InlineText } from './inline-text';
 import { materialUrl, surfaces, type WallFinish } from './surfaces';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -154,58 +155,156 @@ function selectedTubes() {
 const sceneControls = ['gap', 'spill', 'bloom', 'room', 'exposure'] as const;
 let shaping = localStorage.getItem('neon-view') === 'shape';
 let textAnchor: Point = [0, 0];
-// Where the browser can draw live DOM into WebGL, type straight onto the wall.
-let wallComposer: WallComposer | null = null;
-let wallPreview: string[] = [];
-function clearWallPreview() {
-  if (!wallPreview.length) return;
-  const ids = new Set(wallPreview);
-  project.tubes = project.tubes.filter((t) => !ids.has(t.id));
-  wallPreview = [];
-}
-function setupWallComposer() {
+// Where the browser can draw live DOM into WebGL, sign text is typed and
+// retyped right on the tubes.
+let inlineText: InlineText | null = null;
+let textStyle: LetterStyle = 'evening';
+let textEdit: {
+  /** The tubes the edit replaced, put back if it is cancelled. */
+  originals: Tube[];
+  index: number;
+  /** The tubes that show the text right now. */
+  ids: string[];
+  template: Tube;
+  groupId: string;
+  groups: string[];
+  center: Point;
+  scale: number;
+} | null = null;
+function setupInlineText() {
   if (!htmlInCanvas || new URLSearchParams(location.search).has('classic-text')) return;
-  wallComposer = new WallComposer(renderer, scene, {
-    preview(text, style) {
-      clearWallPreview();
+  inlineText = new InlineText(renderer, scene, {
+    change(text, style) {
+      const edit = textEdit;
+      if (!edit) return '';
+      textStyle = style;
+      const showing = new Set(edit.ids);
+      project.tubes = project.tubes.filter((t) => !showing.has(t.id));
+      let tubes: Tube[] = [];
       let error = '';
-      if (text) {
-        try {
-          const tubes = lettering(text, brush, style);
-          for (const t of tubes)
-            t.points = t.points.map(([x, y]) => [x + textAnchor[0], y + textAnchor[1]]);
-          project.tubes.push(...tubes);
-          wallPreview = tubes.map((t) => t.id);
-          if (!tubes.length) error = 'Enter visible characters.';
-        } catch (e) {
-          error = e instanceof Error ? e.message : 'Unable to preview lettering.';
-        }
+      try {
+        tubes = lettering(text, edit.template, style, { gaps: true, trim: false });
+      } catch (e) {
+        error = e instanceof Error ? e.message : 'Unable to letter this text.';
       }
+      const { template, center, scale } = edit;
+      const textGroup = { id: edit.groupId, label: text.trim(), style };
+      for (const t of tubes) {
+        t.points = t.points.map(([x, y]): Point => [center[0] + x * scale, center[1] + y * scale]);
+        t.groups = [...edit.groups];
+        t.textGroup = textGroup;
+        if (edit.originals.length) t.radius = template.radius;
+        if (template.effect) t.effect = template.effect;
+        if (template.bend) t.bend = template.bend;
+      }
+      project.tubes.splice(Math.min(edit.index, project.tubes.length), 0, ...tubes);
+      edit.ids = tubes.map((t) => t.id);
       rebuild();
       return error;
     },
-    commit() {
-      const first = project.tubes.find((t) => t.id === wallPreview[0]);
-      wallPreview = [];
-      if (!first) return;
+    finish(commit) {
+      const edit = textEdit;
+      textEdit = null;
+      if (!edit) return;
+      if (!commit) {
+        const showing = new Set(edit.ids);
+        project.tubes = project.tubes.filter((t) => !showing.has(t.id));
+        project.tubes.splice(Math.min(edit.index, project.tubes.length), 0, ...edit.originals);
+        if (edit.originals.length) selected = selectionId(edit.originals[0]);
+        rebuild();
+        sync();
+        return;
+      }
+      const first = project.tubes.find((t) => t.id === edit.ids[0]);
       multiIds.clear();
-      selected = selectionId(first);
-      setMode('select');
+      selected = first ? selectionId(first) : null;
+      if (mode !== 'select') setMode('select');
       rebuild();
       sync();
-      recordEdit();
-    },
-    cancel() {
-      clearWallPreview();
-      rebuild();
+      // Retyping text to nothing deletes it; a new text left empty changes nothing.
+      if (first || edit.originals.length) recordEdit();
     },
   });
 }
+function startTextEdit(
+  center: Point,
+  scale: number,
+  text: string,
+  style: LetterStyle,
+  originals: Tube[],
+) {
+  if (!inlineText) return;
+  const first = originals[0];
+  const index = first ? project.tubes.indexOf(first) : project.tubes.length;
+  const replaced = new Set(originals.map((t) => t.id));
+  project.tubes = project.tubes.filter((t) => !replaced.has(t.id));
+  const groupId = first?.textGroup?.id ?? crypto.randomUUID();
+  textEdit = {
+    originals,
+    index,
+    ids: [],
+    template: first ? { ...first } : { ...tube('Text', []), ...brush },
+    groupId,
+    groups: first?.groups ?? [groupId],
+    center,
+    scale,
+  };
+  multiIds.clear();
+  selected = null;
+  sync();
+  const front = Math.max(
+    0,
+    ...project.tubes.map((t) => t.depth + t.radius),
+    ...originals.map((t) => t.depth + t.radius),
+  );
+  inlineText.start({ center, scale, z: front + 0.06, text, style, color: textEdit.template.color });
+}
+/** Reopen a text object for typing, keeping its color, size, place and groups. */
+function editTextGroup(id: string) {
+  const originals = project.tubes.filter((t) => t.textGroup?.id === id);
+  const first = originals[0];
+  if (!inlineText || shaping || !first?.textGroup) return false;
+  const closed = (t: Tube) => {
+    const [a, b] = [t.points[0], t.points.at(-1)];
+    return Boolean(a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6);
+  };
+  const style = first.textGroup.style ?? (originals.every(closed) ? 'outline' : 'evening');
+  let left = Infinity,
+    right = -Infinity,
+    top = -Infinity,
+    bottom = Infinity;
+  for (const t of originals)
+    for (const [x, y] of t.points) {
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.max(top, y);
+      bottom = Math.min(bottom, y);
+    }
+  let scale = 1;
+  try {
+    const fresh = letterLayout(first.textGroup.label, style).contours.flatMap((c) => c.points);
+    const width = Math.max(...fresh.map(([x]) => x)) - Math.min(...fresh.map(([x]) => x));
+    if (width > 0 && right > left) scale = (right - left) / width;
+  } catch {
+    // Keep the stored size if this style can no longer letter the label.
+  }
+  startTextEdit(
+    [(left + right) / 2, (top + bottom) / 2],
+    scale,
+    first.textGroup.label,
+    style,
+    originals,
+  );
+  return true;
+}
 function beginText(p: Point) {
-  if (wallComposer?.open) return;
+  if (inlineText?.open) {
+    inlineText.close(true);
+    return;
+  }
   textAnchor = p;
-  if (wallComposer && !shaping) {
-    wallComposer.show(p, wallMesh.position.z);
+  if (inlineText && !shaping) {
+    startTextEdit(p, 1, '', textStyle, []);
     return;
   }
   input('sign-text').value = '';
@@ -1053,7 +1152,7 @@ function init() {
   });
   observer.observe(el('render'));
   observer.observe(el('viewport'));
-  setupWallComposer();
+  setupInlineText();
   controls.addEventListener('change', () => {
     scaleHalo();
     updateCompass();
@@ -1093,7 +1192,7 @@ function fitViewToStage() {
 function renderFrame() {
   fitViewToStage();
   positionSelection();
-  wallComposer?.frame(camera);
+  inlineText?.frame(camera);
   composer.render();
 }
 // Dim tubes, their spill and the wall light for the animation at `time`
@@ -1217,7 +1316,7 @@ function selectObjects(ids: Set<string>) {
   sync();
 }
 function setMode(m: string) {
-  if (m !== 'text') wallComposer?.close(true);
+  if (m !== mode) inlineText?.close(true);
   if (m !== 'select') multiIds.clear();
   mode = m;
   el('viewport').dataset.mode = m;
@@ -1255,8 +1354,7 @@ function open(p: Project, draft?: Draft) {
     sceneControls.forEach((id, i) => (input(id).value = draft.state.settings[i]));
     history.replaceState({ neonDraft: draft.id }, '', routeUrl(draft.slug));
   }
-  wallComposer?.close(false);
-  wallPreview = [];
+  inlineText?.close(false);
   multiIds.clear();
   project = p;
   lastScene = undefined;
@@ -1364,7 +1462,7 @@ newDialog.onclose = () => {
 };
 
 function showGallery() {
-  if (wallComposer?.open) setMode('select');
+  inlineText?.close(true);
   if (!el('editor').hidden) capturePreview();
   history.replaceState({ neonGallery: true }, '', routeUrl());
   const ticket = ++navigation;
@@ -2269,6 +2367,18 @@ document.addEventListener('keydown', (event) => {
       target.closest('textarea,input:not([type=range]):not([type=color])'))
   )
     return;
+  // Enter retypes the selected text right on the sign.
+  if (event.key === 'Enter' && mode === 'select' && !event.metaKey && !event.ctrlKey) {
+    const text = current()?.textGroup;
+    if (
+      text &&
+      selectedTubes().every((t) => t.textGroup?.id === text.id) &&
+      editTextGroup(text.id)
+    ) {
+      event.preventDefault();
+      return;
+    }
+  }
   if (!event.metaKey && !event.ctrlKey) {
     // Single-key tools, as listed in the help dialog.
     const tool =
@@ -2341,6 +2451,9 @@ function bindPointer() {
   let start: THREE.Vector3 | null = null;
   let originals: { tube: Tube; geometry: Pick<Tube, 'points' | 'holes'> }[] = [];
   c.ondblclick = () => {
+    const text = current()?.textGroup;
+    if (mode === 'select' && text && selectedTubes().every((t) => t.textGroup?.id === text.id))
+      if (editTextGroup(text.id)) return;
     if (mode === 'select' && current()?.smoothing !== undefined) setView(true);
   };
   function cast(e: PointerEvent) {
