@@ -1,4 +1,4 @@
-# Neon
+# Neon Sign Editor
 
 Design a neon sign in the browser. Bend glass tubes by hand, set a line of script, or import an SVG logo, then hang it on brick, marble, a plant wall or a billboard and see how it lights the wall. Animate it and export a looping video.
 
@@ -11,6 +11,7 @@ Design a neon sign in the browser. Bend glass tubes by hand, set a line of scrip
 - Animate the whole sign or one object at a time: flicker, buzz, sequence, pulse or chase, in a loop that repeats seamlessly.
 - Export a PNG, an MP4 or GIF loop, a GLB model, or the project as JSON.
 - Signs save automatically in your browser and show up in the gallery with a rendered preview.
+- Press <kbd>?</kbd> in the editor for keyboard shortcuts and a guide to using it with an agent.
 
 <p>
   <img src="docs/images/shape.jpg" width="49%" alt="Shape view with two words selected together">
@@ -19,9 +20,15 @@ Design a neon sign in the browser. Bend glass tubes by hand, set a line of scrip
 
 ![The gallery with the latest sign and the starter signs](docs/images/gallery.jpg)
 
-## Agent tools (WebMCP)
+## Use it with an agent (WebMCP)
 
-The editor registers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, so a browser agent can build a sign without clicking through the UI. In Chrome, enable `chrome://flags/#enable-webmcp-testing` to try it.
+The editor registers [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools, so an agent in your browser can build a sign by calling them instead of clicking through the UI. Browsers without WebMCP skip this.
+
+1. In Chrome, open `chrome://flags/#enable-webmcp-testing`, turn on **WebMCP for testing**, and relaunch.
+2. Open [the editor](https://zachdunn.com/neon). The tools register when the page loads. The **?** menu's "Use with an agent" tab confirms whether your browser exposes them.
+3. Ask an agent that supports WebMCP, such as Gemini in Chrome, for a sign. For example: *"Make an Open late sign in pink Evening script on the brick wall with a slow flicker, then render it so I can see."* To call tools by hand, use the [Model Context Tool Inspector](https://chromewebstore.google.com/detail/model-context-tool-inspec/gbpdfapgefenggkahomfgkhfehlcenpd) extension.
+
+A good agent loop is `get_sign` to read the sign, a few edits, then `render_image` to check the result.
 
 | Tool | What it does |
 | --- | --- |
