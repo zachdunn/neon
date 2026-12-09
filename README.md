@@ -1,20 +1,27 @@
 # Neon
 
-Design a neon sign in the browser. Draw a tube, set type in monoline script, or import an SVG. Switch between **Shape** to edit the paths and **Light** to orbit the sign and see how it lights the wall. Animate it with a flicker, buzz, sequence, pulse or chase that loops seamlessly, for the whole sign or one object at a time. Export a looping MP4 or GIF, a PNG, a GLB model, or the project as JSON.
+Design a neon sign in the browser. Bend glass tubes by hand, set a line of script, or import an SVG logo, then hang it on brick, marble, a plant wall or a billboard and see how it lights the wall. Animate it and export a looping video.
 
 [Open the editor](https://zachdunn.com/neon) · [Try the plant-wall sign](https://zachdunn.com/neon#live-laugh-love)
 
-![Three lines of warm-white script on a leafy plant wall in the Light editor](docs/images/plant-wall.jpg)
+![Live laugh love in warm-white script on a plant wall, with the scene panel open](docs/images/editor.jpg)
 
-## Share a preset
+- **Light** orbits the sign in 3D with real glow, wall spill and shadows. **Shape** is a flat drafting view for drawing tubes and dragging points.
+- Pick one object or several (Shift- or ⌘-click, drag a box, or ⌘A) to recolor, resize, duplicate or group them.
+- Animate the whole sign or one object at a time: flicker, buzz, sequence, pulse or chase, in a loop that repeats seamlessly.
+- Export a PNG, an MP4 or GIF loop, a GLB model, or the project as JSON.
+- Signs save automatically in your browser and show up in the gallery with a rendered preview.
 
-Choose a card in the gallery and copy the address, or copy the card’s link directly. Opening the link starts a fresh copy of that preset. Edits save automatically in this browser. Reload to continue, or open any earlier draft under **Your saved signs** in the gallery. Export the project as JSON for a separate copy.
+<p>
+  <img src="docs/images/shape.jpg" width="49%" alt="Shape view with two words selected together">
+  <img src="docs/images/animate.jpg" width="49%" alt="The animation menu with a tile for each effect">
+</p>
 
-![The gallery with four starter signs and a blank canvas](docs/images/gallery.jpg)
+![The gallery with the latest sign and the starter signs](docs/images/gallery.jpg)
 
 ## Agent tools (WebMCP)
 
-The editor registers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, so a browser agent can build a sign without clicking through the UI. Browsers without WebMCP skip this. In Chrome, enable `chrome://flags/#enable-webmcp-testing` to try it locally.
+The editor registers [WebMCP](https://webmachinelearning.github.io/webmcp/) tools, so a browser agent can build a sign without clicking through the UI. In Chrome, enable `chrome://flags/#enable-webmcp-testing` to try it.
 
 | Tool | What it does |
 | --- | --- |
@@ -36,14 +43,14 @@ Every edit is one undo step and autosaves like a manual edit.
 
 ## Run locally
 
-This project uses [pnpm](https://pnpm.io). The version is pinned in `package.json`, so with [Corepack](https://nodejs.org/api/corepack.html) enabled (`corepack enable`) the right one runs automatically. Node 24 is pinned in `.node-version`.
+Neon uses [pnpm](https://pnpm.io) (pinned in `package.json`, so `corepack enable` picks it up) and Node 24.
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-Run `pnpm typecheck` to check TypeScript in every package and `pnpm build:worker` to create the production build.
+`pnpm typecheck` checks every package and `pnpm build:worker` makes the production build.
 
 ## Project layout
 
@@ -52,15 +59,9 @@ Run `pnpm typecheck` to check TypeScript in every package and `pnpm build:worker
 | `apps/editor` | `@neon-signs/editor` | The web app: three.js scene, Shape and Light editors, gallery, autosave and WebMCP tools |
 | `packages/sign` | `@neon-signs/sign` | The sign model with no UI: tubes, lettering, tube paths, SVG import, presets and wall finishes |
 
-`@neon-signs/sign` ships TypeScript source and the editor imports it directly, so there's no separate build step.
-
 ## Contributing
 
-Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org). See [AGENTS.md](AGENTS.md).
-
-## Deployment
-
-Cloudflare Workers Builds watches `main`, runs `pnpm build:worker`, and deploys `apps/editor/dist-worker` to the `neon-editor` Worker. The [Wrangler configuration](wrangler.jsonc) mounts the static assets at [zachdunn.com/neon](https://zachdunn.com/neon).
+Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org). [AGENTS.md](AGENTS.md) has the commands, deployment notes and conventions.
 
 ## License
 
