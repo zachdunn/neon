@@ -241,6 +241,18 @@ dialog input{font:16px TikTokSans,sans-serif;letter-spacing:0}
 @keyframes fx-chase{0%,100%{opacity:.25}20%{opacity:1}45%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.effect-art i{animation:none!important}}
 
+/* Tube style tiles: a squiggle of each style's glass, glow and effect. */
+.popover.object{width:min(300px,calc(100vw - 16px))}
+.tiles.tube-styles{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.tiles.tube-styles .tile{padding:7px 4px 6px;gap:3px;font-size:12px}
+.tiles.tube-styles .tile-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.style-art{width:44px;height:22px;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 var(--g) var(--c))}
+.style-art path{stroke:var(--c);stroke-width:var(--w)}
+.style-art .core{stroke:color-mix(in srgb,var(--c) 40%,white);stroke-width:calc(var(--w) * .45)}
+.style-art.effect-pulse{animation:fx-pulse 2.6s ease-in-out infinite}
+.style-art.effect-buzz{animation:fx-buzz 2.6s infinite}
+@media(prefers-reduced-motion:reduce){.style-art{animation:none!important}}
+
 /* Export menu: one tile per format. */
 .popover.export-menu{width:300px}
 .export-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}

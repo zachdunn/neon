@@ -1,6 +1,6 @@
 // WebMCP tools let a browser agent read and edit the open sign directly.
 // Spec: https://webmachinelearning.github.io/webmcp/ (draft, origin trial in Chrome).
-import {lettering,selectionId,tube,presets,svgTubes,animationPresets,animationLimits,defaultAnimation,type Animation,type AnimationPreset,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
+import {lettering,selectionId,tube,presets,svgTubes,animationPresets,animationLimits,defaultAnimation,tubeStyles,matchingTubeStyle,type Animation,type AnimationPreset,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
 import {surfaces,type Surface} from './surfaces';
 
 type ToolAnnotations={readOnlyHint?:boolean;untrustedContentHint?:boolean;consequentialHint?:boolean};
@@ -65,7 +65,10 @@ const scene={
 const limits={radius:[.008,.07],emission:[0,5],depth:[-.05,.5]} as const;
 const coordinate={type:'number',minimum:-6,maximum:6};
 const point={type:'array',items:coordinate,minItems:2,maxItems:2};
+const styleIds=tubeStyles.map(s=>s.id);
 const appearance={
+  tubeStyle:{type:'string',enum:styleIds,description:'A named tube look that sets color, radius, brightness and the object\'s own effect together; other fields here override it. Styles: '+
+    tubeStyles.map(s=>s.id+' ('+s.about+(s.effect?', '+s.effect+' effect':'')+')').join(', ')+'.'},
   color:{type:'string',pattern:hex.source,description:'Glass color as #rrggbb.'},
   radius:{type:'number',minimum:limits.radius[0],maximum:limits.radius[1],description:'Tube radius in sign units. Default 0.025.'},
   emission:{type:'number',minimum:limits.emission[0],maximum:limits.emission[1],description:'Brightness. Default 2.'},
@@ -83,7 +86,13 @@ function checkPoint(value:unknown,name:string):Point{
   if(!Array.isArray(value) || value.length!==2)fail(name+' must be an [x, y] pair.');
   return [clamp(finite(value[0],name),[-6,6]),clamp(finite(value[1],name),[-6,6])];
 }
-function style(input:Partial<Brush>,base:Brush):Brush{
+function tubeStyle(input:{tubeStyle?:unknown}){
+  if(input.tubeStyle===undefined)return undefined;
+  return tubeStyles.find(s=>s.id===input.tubeStyle) ?? fail('tubeStyle must be one of '+styleIds.join(', ')+'.');
+}
+function style(input:Partial<Brush>&{tubeStyle?:unknown},base:Brush):Brush{
+  const preset=tubeStyle(input);
+  if(preset)base={...base,color:preset.color,radius:preset.radius,emission:preset.emission};
   if(input.color!==undefined && !(typeof input.color==='string' && hex.test(input.color)))fail('color must look like #ff58ad.');
   return {
     color:(input.color ?? base.color).toLowerCase(),
@@ -93,6 +102,13 @@ function style(input:Partial<Brush>,base:Brush):Brush{
   };
 }
 const round=(x:number)=>Math.round(x*1000)/1000;
+/** Give new tubes the effect of a tubeStyle, if it has one, and make sure the sign has loop settings for it. */
+function styleEffect(project:Project,tubes:Tube[],input:{tubeStyle?:unknown}){
+  const effect=tubeStyle(input)?.effect;
+  if(!effect)return;
+  for(const t of tubes)t.effect=effect;
+  if(effect!=='steady' && !project.animation)project.animation={...defaultAnimation('steady')};
+}
 
 /** One entry per selectable object: a lone tube, a text line, an SVG or a manual group. */
 function objects(project:Project){
@@ -116,6 +132,7 @@ function objects(project:Project){
       parts:members.length,
       colors:[...new Set(members.map(t=>t.color))],
       radius:round(first.radius),emission:round(first.emission),depth:round(first.depth),effect:first.effect ?? 'sign',
+      ...(matchingTubeStyle(members) && {tubeStyle:matchingTubeStyle(members)!.id}),
       bounds:{left:round(left),right:round(right),bottom:round(bottom),top:round(top)}
     };
   });
@@ -190,6 +207,7 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
         // Lettering caps the radius to suit the glyph scale; honor an explicit request.
         if(input.radius!==undefined)t.radius=brush.radius;
       }
+      styleEffect(project,tubes,input);
       project.tubes.push(...tubes);
       const id=selectionId(tubes[0]);
       bridge.commit([id]);
@@ -217,6 +235,7 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
       if(closed && (fx!==lx || fy!==ly))points.push([fx,fy]);
       const created:Tube={...tube(String(input.name || 'Tube').slice(0,60),points),...style(input,bridge.brush())};
       if(closed && input.corners==='bent')created.bend='rounded';
+      styleEffect(project,[created],input);
       project.tubes.push(created);
       bridge.commit([created.id]);
       return objects(project).find(o=>o.id===created.id);
@@ -242,7 +261,8 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
   },{
     name:'update_objects',
     title:'Restyle or move objects',
-    description:'Change the color, radius, brightness, depth or animation effect of objects, and optionally move them by (dx, dy). Applies to every tube in each object.',
+    description:'Change the color, radius, brightness, depth or animation effect of objects, or give them a named tubeStyle, and optionally move them by (dx, dy). Applies to every tube in each object. '+
+      'A tubeStyle without its own effect sets the objects back to the sign\'s effect unless you pass effect.',
     inputSchema:{type:'object',properties:{
       ids,...appearance,
       effect:{type:'string',enum:[...effects,'sign'],description:'This object\'s own animation effect, or sign to follow the sign\'s effect from set_animation. Use steady to hold one object still while the rest animates.'},
@@ -251,6 +271,8 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     execute:input=>edit(project=>{
       const {wanted,members}=pick(project,input.ids);
       const dx=input.dx===undefined?0:finite(input.dx,'dx'),dy=input.dy===undefined?0:finite(input.dy,'dy');
+      const preset=tubeStyle(input);
+      if(preset && input.effect===undefined)input={...input,effect:preset.effect ?? 'sign'};
       if(input.effect!==undefined && input.effect!=='sign' && !effects.includes(input.effect))fail('effect must be one of '+[...effects,'sign'].join(', ')+'.');
       if(input.effect!==undefined && input.effect!=='sign' && input.effect!=='steady' && !project.animation)project.animation={...defaultAnimation('steady')};
       for(const t of members){
@@ -409,7 +431,7 @@ function validProject(value:any):Project{
       name:String(t.name ?? 'Tube'),
       points:ring(t.points,'tubes['+i+'].points'),
       ...(t.holes!==undefined && {holes:(Array.isArray(t.holes)?t.holes:fail('tubes['+i+'].holes must be an array.')).map((h:unknown,j:number)=>ring(h,'tubes['+i+'].holes['+j+']'))}),
-      ...style(t,{color:'#ff58ad',radius:.025,emission:2,depth:0}),
+      ...style({...t,tubeStyle:undefined},{color:'#ff58ad',radius:.025,emission:2,depth:0}),
       effect:effects.includes(t.effect)?t.effect:undefined
     };
   });

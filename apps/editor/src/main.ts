@@ -1,6 +1,6 @@
 import {listDrafts,readDraft,saveDraft,deleteDraft,savePreview,readPreviews,type Draft,type DraftState,type Preview} from './local-draft';
 import {signArt,clipArt,starterClip,wallBackground,playOnAttention,playWhenVisible,edited,type SignArt} from './gallery-art';
-import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,tubeStyles,applyTubeStyle,matchingTubeStyle,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, surfaces, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -629,6 +629,7 @@ function sync(){
  el('object-title').textContent=many?multiIds.size+' objects':t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
+ syncTubeStyle(selected || many?members:[brush]);
  input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);input('wall-'+project.wall).checked=true;
  const groupId=selectedGroupId();
  el('delete-label').textContent=many?'Delete '+multiIds.size:t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
@@ -1068,6 +1069,24 @@ function setObjectEffect(effect:AnimationPreset|''){
   }
   setAnimation({});
 }
+/** Check the style tile that matches the selection's look, or none. */
+function syncTubeStyle(targets:Pick<Tube,'color'|'radius'|'emission'|'effect'>[]){
+  const match=matchingTubeStyle(targets);
+  for(const option of document.querySelectorAll<HTMLInputElement>('input[name="tube-style"]'))option.checked=option.value===match?.id;
+}
+el('tube-style').onchange=()=>{
+  const style=tubeStyles.find(s=>s.id===choice('tube-style'));
+  if(!style)return;
+  if(selected || multiIds.size){
+    // A style sets the whole look, including the object's own effect.
+    if(applyTubeStyle(selectedTubes(),style)){previewPlaying=true;project.animation??=defaultAnimation('steady')}
+    setAnimation({});
+  }else{
+    // The drawing brush takes the glass; effects belong to objects.
+    Object.assign(brush,{color:style.color,radius:style.radius,emission:style.emission});
+  }
+  sync();recordEdit();
+};
 el<HTMLSelectElement>('object-effect').onchange=()=>{
   setObjectEffect(el<HTMLSelectElement>('object-effect').value as AnimationPreset|'');recordEdit();
 };
