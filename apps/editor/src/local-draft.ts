@@ -58,3 +58,14 @@ export async function listDrafts(){
     request.onerror=()=>reject(request.error);
   });
 }
+
+export async function deleteDraft(id:string){
+  const db=await database();
+  return new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction('drafts','readwrite');
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error);
+    tx.objectStore('drafts').delete(id);
+    tx.commit();
+  });
+}
