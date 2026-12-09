@@ -14,13 +14,15 @@ Choose a card in the gallery and copy the address, or copy the card’s link dir
 
 ## Run locally
 
+This project uses [pnpm](https://pnpm.io). The version is pinned in `package.json`, so with [Corepack](https://nodejs.org/api/corepack.html) enabled (`corepack enable`) the right one runs automatically. Node 24 is pinned in `.node-version`.
+
 ```sh
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Run `npm run typecheck` to check TypeScript and `npm run build:worker` to create the production build.
+Run `pnpm typecheck` to check TypeScript and `pnpm build:worker` to create the production build.
 
 ## Deployment
 
-Cloudflare Workers Builds watches `main`, runs `npm run build:worker`, and deploys `dist-worker` to the `neon-editor` Worker. The [Wrangler configuration](wrangler.jsonc) mounts the static assets at [zachdunn.com/neon](https://zachdunn.com/neon).
+Cloudflare Workers Builds watches `main`, runs `pnpm build:worker`, and deploys `dist-worker` to the `neon-editor` Worker. The [Wrangler configuration](wrangler.jsonc) mounts the static assets at [zachdunn.com/neon](https://zachdunn.com/neon).
