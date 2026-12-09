@@ -90,6 +90,10 @@ const setChoice = (name: string, value: string) => {
 };
 /** The scene preset last matched, so edits can be reset to it. */
 let lastScene: ScenePreset | undefined;
+/** Which pane the side panel shows, and whether Scene was asked for over a selection. */
+let lastPaneKey = '',
+  sceneOverride = false,
+  objectPaneShown = false;
 let project: Project = presets[0].create(),
   selected: string | null = null,
   mode = 'orbit',
@@ -842,6 +846,17 @@ sceneToggle.onclick = () => setSceneOpen(scenePanel.inert);
 const savedScene = localStorage.getItem('neon-scene');
 setSceneOpen(savedScene ? savedScene === 'open' : !matchMedia('(max-width: 720px)').matches, false);
 
+el('object-back').onclick = () => {
+  sceneOverride = true;
+  sync();
+  el('scene-preset').querySelector<HTMLElement>('input:checked, input')?.focus();
+};
+el('object-settings').onclick = () => {
+  sceneOverride = false;
+  sync();
+  if (scenePanel.inert) setSceneOpen(true, false);
+};
+
 // Layers are optional: everything they do also works by clicking the sign.
 // The list stays closed until someone asks for it, then remembers the choice.
 const layersPanel = el('layers-panel');
@@ -1051,6 +1066,17 @@ function sync() {
   el<HTMLButtonElement>('make-group').disabled = multiIds.size < 2;
   const many = multiIds.size > 1;
   el('object-bar').hidden = !many && !selected && mode !== 'draw';
+  // The side panel follows the selection: scene settings with nothing picked,
+  // the object's settings otherwise. "Scene" in that pane switches back until
+  // the selection changes.
+  const paneKey = [mode, selected ?? '', ...multiIds].join('|');
+  if (paneKey !== lastPaneKey) sceneOverride = false;
+  lastPaneKey = paneKey;
+  const showObject = !el('object-bar').hidden && !sceneOverride;
+  el('object-menu').hidden = !showObject;
+  el('scene-pane').hidden = showObject;
+  if (showObject !== objectPaneShown) el('scene-menu').scrollTop = 0;
+  objectPaneShown = showObject;
   el('ungroup').hidden = many || !current()?.groups?.length;
   if (shaping || (!selected && !many)) {
     el('object-bar').style.left = '';
@@ -2050,7 +2076,6 @@ function deleteSelection() {
     project.tubes = project.tubes.filter((t) => !matchesSelection(t));
   }
   selected = null;
-  el('object-menu').hidePopover();
   sync();
   rebuild();
   recordEdit();
