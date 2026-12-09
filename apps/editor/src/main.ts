@@ -52,6 +52,8 @@ import {
   type LetterStyle,
 } from '@neon-signs/sign';
 import { plantFronds } from './plant-fronds';
+import { htmlInCanvas } from './html-surface';
+import { WallComposer } from './wall-composer';
 import { materialUrl, surfaces, type WallFinish } from './surfaces';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -152,8 +154,60 @@ function selectedTubes() {
 const sceneControls = ['gap', 'spill', 'bloom', 'room', 'exposure'] as const;
 let shaping = localStorage.getItem('neon-view') === 'shape';
 let textAnchor: Point = [0, 0];
+// Where the browser can draw live DOM into WebGL, type straight onto the wall.
+let wallComposer: WallComposer | null = null;
+let wallPreview: string[] = [];
+function clearWallPreview() {
+  if (!wallPreview.length) return;
+  const ids = new Set(wallPreview);
+  project.tubes = project.tubes.filter((t) => !ids.has(t.id));
+  wallPreview = [];
+}
+function setupWallComposer() {
+  if (!htmlInCanvas || new URLSearchParams(location.search).has('classic-text')) return;
+  wallComposer = new WallComposer(renderer, scene, {
+    preview(text, style) {
+      clearWallPreview();
+      let error = '';
+      if (text) {
+        try {
+          const tubes = lettering(text, brush, style);
+          for (const t of tubes)
+            t.points = t.points.map(([x, y]) => [x + textAnchor[0], y + textAnchor[1]]);
+          project.tubes.push(...tubes);
+          wallPreview = tubes.map((t) => t.id);
+          if (!tubes.length) error = 'Enter visible characters.';
+        } catch (e) {
+          error = e instanceof Error ? e.message : 'Unable to preview lettering.';
+        }
+      }
+      rebuild();
+      return error;
+    },
+    commit() {
+      const first = project.tubes.find((t) => t.id === wallPreview[0]);
+      wallPreview = [];
+      if (!first) return;
+      multiIds.clear();
+      selected = selectionId(first);
+      setMode('select');
+      rebuild();
+      sync();
+      recordEdit();
+    },
+    cancel() {
+      clearWallPreview();
+      rebuild();
+    },
+  });
+}
 function beginText(p: Point) {
+  if (wallComposer?.open) return;
   textAnchor = p;
+  if (wallComposer && !shaping) {
+    wallComposer.show(p, wallMesh.position.z);
+    return;
+  }
   input('sign-text').value = '';
   el('text-error').textContent = '';
   textDialog.showModal();
@@ -999,6 +1053,7 @@ function init() {
   });
   observer.observe(el('render'));
   observer.observe(el('viewport'));
+  setupWallComposer();
   controls.addEventListener('change', () => {
     scaleHalo();
     updateCompass();
@@ -1038,6 +1093,7 @@ function fitViewToStage() {
 function renderFrame() {
   fitViewToStage();
   positionSelection();
+  wallComposer?.frame(camera);
   composer.render();
 }
 // Dim tubes, their spill and the wall light for the animation at `time`
@@ -1161,6 +1217,7 @@ function selectObjects(ids: Set<string>) {
   sync();
 }
 function setMode(m: string) {
+  if (m !== 'text') wallComposer?.close(true);
   if (m !== 'select') multiIds.clear();
   mode = m;
   el('viewport').dataset.mode = m;
@@ -1198,6 +1255,8 @@ function open(p: Project, draft?: Draft) {
     sceneControls.forEach((id, i) => (input(id).value = draft.state.settings[i]));
     history.replaceState({ neonDraft: draft.id }, '', routeUrl(draft.slug));
   }
+  wallComposer?.close(false);
+  wallPreview = [];
   multiIds.clear();
   project = p;
   lastScene = undefined;
@@ -1305,6 +1364,7 @@ newDialog.onclose = () => {
 };
 
 function showGallery() {
+  if (wallComposer?.open) setMode('select');
   if (!el('editor').hidden) capturePreview();
   history.replaceState({ neonGallery: true }, '', routeUrl());
   const ticket = ++navigation;
