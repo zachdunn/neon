@@ -1185,7 +1185,7 @@ dialog input {
 .home-body {
   max-width: 1240px;
   margin: auto;
-  padding: 44px 5vw 80px;
+  padding: 44px 5vw 64px;
 }
 .home-body h2 {
   font-size: 28px;
@@ -1196,6 +1196,43 @@ dialog input {
 }
 #saved-section {
   margin-bottom: 52px;
+}
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px 32px;
+  max-width: 1240px;
+  margin: auto;
+  padding: 0 5vw 40px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.site-footer::before {
+  content: '';
+  flex: 1 0 100%;
+  margin-bottom: 12px;
+  border-top: 1px solid var(--line);
+}
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.site-footer a {
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.site-footer a:hover {
+  text-decoration-color: currentColor;
+}
+.site-footer a:focus-visible {
+  outline: 2px solid #f9d7a8;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 #gallery-status:not(:empty) {
   display: flex;
@@ -1414,6 +1451,9 @@ dialog input {
   }
   .home-body {
     padding: 28px 16px 60px;
+  }
+  .site-footer {
+    padding: 0 16px 32px;
   }
   .gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
