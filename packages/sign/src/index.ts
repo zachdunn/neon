@@ -5,3 +5,4 @@ export {tubePath} from './tube-path';
 export {svgTubes} from './svg-import';
 export {blankProject, presets} from './presets';
 export {animator, animates, chaseLevel, animationPresets, animationLimits, defaultAnimation, isAnimated, type Animation, type AnimationPreset, type Animator, type Chase} from './animation';
+export {tubeStyles, applyTubeStyle, matchingTubeStyle, type TubeStyle} from './tube-styles';

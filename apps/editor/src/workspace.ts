@@ -1,6 +1,6 @@
 import editorIcons from './editor-icons.svg?raw';
 import {surfaces, materialUrl, type Surface} from './surfaces';
-import {animationPresets} from '@neon-signs/sign';
+import {animationPresets,tubeStyles,type TubeStyle} from '@neon-signs/sign';
 
 const icon=(name:string)=>`<svg class="editor-icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 
@@ -9,15 +9,18 @@ const range=(label:string,id:string,min:number,max:number,step:number,value:numb
   <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
 
 /** A group of radio buttons drawn as tiles. `art` is optional markup above each label. */
-const tiles=(name:string,legend:string,options:{value:string,label:string,detail?:string,art?:string}[],className='')=>`
-  <fieldset class="tiles ${className}" id="${name}"><legend>${legend}</legend>${options.map((o,i)=>`<label class="tile">
-    <input type="radio" name="${name}" value="${o.value}" ${i===0?'checked':''}>${o.art ?? ''}<span class="tile-label">${o.label}</span>${o.detail?`<small>${o.detail}</small>`:''}</label>`).join('')}</fieldset>`;
+const tiles=(name:string,legend:string,options:{value:string,label:string,detail?:string,art?:string,title?:string}[],className='',checkFirst=true)=>`
+  <fieldset class="tiles ${className}" id="${name}"><legend>${legend}</legend>${options.map((o,i)=>`<label class="tile"${o.title?` title="${o.title}"`:''}>
+    <input type="radio" name="${name}" value="${o.value}" ${checkFirst && i===0?'checked':''}>${o.art ?? ''}<span class="tile-label">${o.label}</span>${o.detail?`<small>${o.detail}</small>`:''}</label>`).join('')}</fieldset>`;
 
 /** Fit a width:height frame inside the tile's 56 × 40 art box. */
 export const frameStyle=(width:number,height:number)=>{
   const scale=Math.min(56/width,40/height);
   return `width:${Math.round(width*scale)}px;height:${Math.round(height*scale)}px`;
 };
+/** A short run of lettering in a style's glass: its color, thickness, glow and effect. */
+const styleArt=(s:TubeStyle)=>`<svg class="style-art${s.effect?' effect-'+s.effect:''}" viewBox="0 0 44 22" aria-hidden="true" style="--c:${s.color};--w:${(s.radius*104).toFixed(2)};--g:${(s.emission*1.5).toFixed(1)}px"><path d="M4 16C7 4 12 3 13 9S12 18 17 17 22 6 25 8 25 17 29 16 34 5 37 7 39 15 41 14"/><path class="core" d="M4 16C7 4 12 3 13 9S12 18 17 17 22 6 25 8 25 17 29 16 34 5 37 7 39 15 41 14"/></svg>`;
+const capitalize=(text:string)=>text[0].toUpperCase()+text.slice(1);
 const frame=(width:number,height:number,id='')=>`<span class="frame-art" aria-hidden="true"><span ${id?`id="${id}" `:''}style="${frameStyle(width,height)}"></span></span>`;
 
 export const workspace=`${editorIcons}
@@ -63,7 +66,8 @@ ${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','ani
 <section class="popover export-menu" id="exports" popover><h2>Export</h2><div class="export-grid">
 ${[['png','image','Image','PNG of this view'],['video','film','Video','MP4 or GIF loop'],['glb','box','3D model','GLB for 3D apps'],['json','file-text','Project','JSON to open again']].map(([id,glyph,label,detail])=>`<button id="${id}" class="export-tile">${icon(glyph)}<span class="tile-label">${label}</span><small>${detail}</small></button>`).join('')}
 </div></section>
-<section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
+<section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2>
+${tiles('tube-style','Style',tubeStyles.map(s=>({value:s.id,label:s.name,art:styleArt(s),title:capitalize(s.about)})),'tube-styles',false)}<label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label>Animation<select id="object-effect"><option value="">Same as sign</option>${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
