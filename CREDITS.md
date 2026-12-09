@@ -7,7 +7,6 @@ Neon's own code is released under the [MIT License](LICENSE). It bundles the thi
 | Asset | Source | License |
 | --- | --- | --- |
 | Geist (`geist.woff2`) | [The Geist Project Authors](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 |
-| Instrument Serif | [The Instrument Serif Project Authors](https://github.com/Instrument) | SIL Open Font License 1.1 |
 | TikTok Sans (`tiktok-sans.woff2`, Latin subset) | [TikTok Inc.](https://github.com/tiktok/TikTokSans) | SIL Open Font License 1.1 |
 | IBM Plex Mono | IBM Corp. | SIL Open Font License 1.1 |
 | Evening script letterforms (`evening.json`) | Derived from Sacramento by Brian J. Bonislawsky (Astigmatic). Renamed because Sacramento is a Reserved Font Name. | SIL Open Font License 1.1 |
