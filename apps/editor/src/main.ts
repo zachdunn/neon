@@ -1,5 +1,5 @@
 import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
-import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,isAnimated,defaultAnimation,animationPresets,animationLimits,type Animation,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -35,9 +35,10 @@ let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.Direction
 let mounts:THREE.Group;
 const lightPool:THREE.PointLight[]=[];
 // What an animation dims each frame, recorded by rebuild() at full power.
-const glow:{id:string,material:THREE.MeshStandardMaterial,base:number}[]=[];
+type ChaseUniforms={chaseOn:{value:number},chasePhase:{value:number},chaseBands:{value:number},chaseCycles:{value:number},chaseDark:{value:number}};
+const glow:{id:string,material:THREE.MeshStandardMaterial,base:number,chase?:ChaseUniforms}[]=[];
 const spill:{id:string,light:THREE.PointLight,base:number}[]=[];
-let animate:((time:number)=>Map<string,number>)|null=null;
+let animate:Animator|null=null;
 let levelsApplied=false,exporting=false;
 let previewPlaying=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
@@ -284,6 +285,7 @@ function configureWallShadows(){
   wallMesh.receiveShadow=true;
 }
 function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dispose(mounts);for(const light of lightPool)light.intensity=0;glow.length=0;spill.length=0;levelsApplied=false;
+ animate=animates(project)?animator(project.tubes,project.animation):null;
  const paths=project.tubes.filter(t=>t.points.length>1).flatMap(displayTubes).map(tubePath);
  for(const {t,c:path,closed,segments} of paths){
  // Set a common peak emission for SVG paints. The lower bound preserves
@@ -318,13 +320,25 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
      transmission:lit?0:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
    });
    if(lit){
-     glow.push({id:t.id,material:shell,base:shell.emissiveIntensity});
+     const chase=animate?.chase.get(t.id);
+     const uniforms:ChaseUniforms|undefined=chase && {chaseOn:{value:0},chasePhase:{value:0},chaseBands:{value:chase.bands},chaseCycles:{value:chase.cycles},chaseDark:{value:chase.dark}};
+     glow.push({id:t.id,material:shell,base:shell.emissiveIntensity,chase:uniforms});
      shell.onBeforeCompile=shader=>{
        // Gas looks brightest through the center of the round tube.
        shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
          `#include <emissivemap_fragment>
           totalEmissiveRadiance *= mix(0.30, 1.0, saturate(dot(normal,normalize(vViewPosition))));`);
+       if(!uniforms)return;
+       // Chase: bands travel along the tube. Mirrors chaseLevel() in the sign package.
+       Object.assign(shader.uniforms,uniforms);
+       shader.vertexShader='varying float vChaseU;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvChaseU = uv.x;');
+       shader.fragmentShader='uniform float chaseOn, chasePhase, chaseBands, chaseCycles, chaseDark;\nvarying float vChaseU;\n'+
+         shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+          float chaseWave = 0.5 + 0.5 * cos(6.28318530718 * (chaseBands * vChaseU - chaseCycles * chasePhase));
+          totalEmissiveRadiance *= mix(1.0, chaseDark + (1.0 - chaseDark) * chaseWave * chaseWave * chaseWave, chaseOn);`);
      };
+     // Chasing shells compile their own program; the rest share one.
+     if(uniforms)shell.customProgramCacheKey=()=>'neon-chase';
    }
    const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,segments,t.radius,24,closed),shell);
    mesh.userData.id=selectionId(t);mesh.castShadow=true;group.add(mesh);
@@ -380,7 +394,6 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    wallLight.update(renderer,paths,num('gap'));
    renderer.shadowMap.needsUpdate=true;
  }
- animate=isAnimated(project.animation)?animator(project.tubes,project.animation):null;
  bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
@@ -541,9 +554,16 @@ function renderFrame(){
 // Dim tubes, their spill and the wall light for the animation at `time`
 // seconds, or restore full power with null. Cheap enough to run every frame.
 function applyLevels(time:number|null){
-  const levels=animate && powered && time!==null?animate(time):null;
+  const levels=animate && powered && time!==null?animate.levels(time):null;
   if(!levels && !levelsApplied)return;
-  for(const g of glow)g.material.emissiveIntensity=g.base*(levels?.get(g.id) ?? 1);
+  const phase=levels?animate!.phase(time!):0;
+  for(const g of glow){
+    if(g.chase){
+      // The shader draws the bands, so the tube keeps its full emission.
+      g.chase.chaseOn.value=levels?1:0;g.chase.chasePhase.value=phase;
+      g.material.emissiveIntensity=g.base;
+    }else g.material.emissiveIntensity=g.base*(levels?.get(g.id) ?? 1);
+  }
   for(const s of spill)s.light.intensity=s.base*(levels?.get(s.id) ?? 1);
   if(wallMesh.visible)wallLight.setLevels(renderer,levels);
   levelsApplied=!!levels;
@@ -562,6 +582,7 @@ function sync(){
  const svgFace=selectedTubes().find(member=>member.holes);
  el('svg-style-row').hidden=!svgFace || !!t?.groups?.length;
  el<HTMLSelectElement>('svg-style').value=svgFace?.svgStyle ?? 'solid';
+ el<HTMLSelectElement>('object-effect').value=t?.effect ?? '';
  el('object-title').textContent=t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
@@ -803,7 +824,7 @@ el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el(
 
 function syncAnimationControls(){
   const a=project.animation ?? defaultAnimation('steady');
-  const on=isAnimated(project.animation);
+  const on=animates(project);
   el<HTMLSelectElement>('anim-preset').value=a.preset;
   input('anim-period').value=String(a.period);
   input('anim-amount').value=String(a.amount);
@@ -812,17 +833,33 @@ function syncAnimationControls(){
   el('anim-about').textContent=about[0].toUpperCase()+about.slice(1)+'.';
   for(const id of ['anim-period','anim-amount','anim-shuffle','anim-play'])el<HTMLInputElement>(id).disabled=!on;
   el('animate').dataset.animated=String(on);
-  el('animate-label').textContent=on?animationPresets.find(p=>p.id===a.preset)!.name:'Animate';
+  el('animate-label').textContent=!on?'Animate':a.preset==='steady'?'Mixed':animationPresets.find(p=>p.id===a.preset)!.name;
+  const mixed=project.tubes.some(t=>t.effect);
+  el('anim-mixed').hidden=!mixed;
   el('anim-play').textContent=previewPlaying?'Pause':'Play';
   el('anim-play').setAttribute('aria-pressed',String(previewPlaying));
 }
 function setAnimation(change:Partial<Animation>){
   const next={...(project.animation ?? defaultAnimation(change.preset)),...change};
-  if(next.preset==='steady')delete project.animation;
+  // Keep loop settings while any object still runs its own effect.
+  if(next.preset==='steady' && !project.tubes.some(t=>t.effect && t.effect!=='steady'))delete project.animation;
   else project.animation=next;
-  animate=isAnimated(project.animation)?animator(project.tubes,project.animation):null;
-  syncAnimationControls();
+  rebuild();syncAnimationControls();
 }
+function setObjectEffect(effect:AnimationPreset|''){
+  for(const t of selectedTubes()){
+    if(effect)t.effect=effect;
+    else delete t.effect;
+  }
+  if(effect && effect!=='steady'){
+    previewPlaying=true;
+    project.animation??=defaultAnimation('steady');
+  }
+  setAnimation({});
+}
+el<HTMLSelectElement>('object-effect').onchange=()=>{
+  setObjectEffect(el<HTMLSelectElement>('object-effect').value as AnimationPreset|'');recordEdit();
+};
 el<HTMLSelectElement>('anim-preset').onchange=()=>{
   const preset=el<HTMLSelectElement>('anim-preset').value as Animation['preset'];
   if(preset!=='steady')previewPlaying=true;
@@ -1151,6 +1188,7 @@ el('png').onclick=()=>{
 // keeps what the stage shows; a fixed size frames the sign with some margin.
 const videoFps=30;
 const canEncodeVideo=()=>typeof VideoEncoder!=='undefined';
+const gifFps=20,gifSide=540;
 const even=(n:number)=>Math.max(2,2*Math.round(n/2));
 function videoSize(size:string):[number,number]{
   if(size!=='view'){const [w,h]=size.split('x').map(Number);return [w,h]}
@@ -1158,12 +1196,21 @@ function videoSize(size:string):[number,number]{
   const scale=1920/Math.max(stage.clientWidth,stage.clientHeight,1);
   return [even(stage.clientWidth*scale),even(stage.clientHeight*scale)];
 }
-async function exportVideo({size='view',repeats=1,progress=()=>{},signal=new AbortController().signal}:{size?:string;repeats?:number;progress?:(done:number)=>void;signal?:AbortSignal}){
+async function exportVideo({format='mp4',size='view',repeats=1,progress=()=>{},signal=new AbortController().signal}:{format?:'mp4'|'gif';size?:string;repeats?:number;progress?:(done:number)=>void;signal?:AbortSignal}){
   if(!renderer)throw new Error('3D renderer unavailable.');
   if(exporting)throw new Error('A video is already exporting.');
-  const [width,height]=videoSize(size);
-  const period=isAnimated(project.animation)?project.animation.period:2;
-  const frames=Math.round(period*videoFps)*Math.max(1,Math.min(3,Math.round(repeats)));
+  if(format==='mp4' && !canEncodeVideo())throw new Error('This browser cannot encode video. Export a GIF instead.');
+  let [width,height]=videoSize(size);
+  if(format==='gif'){
+    // Keep GIFs small enough to share: the long side at most 540 pixels.
+    const scale=Math.min(1,gifSide/Math.max(width,height));
+    width=even(width*scale);height=even(height*scale);
+  }
+  const gif=format==='gif';
+  const fps=gif?gifFps:videoFps;
+  const period=animates(project)?project.animation?.period ?? defaultAnimation().period:2;
+  // A GIF loops forever on its own, so it holds one loop.
+  const frames=Math.round(period*fps)*(gif?1:Math.max(1,Math.min(3,Math.round(repeats))));
   const stage=el('viewport');
   const viewAspect=stage.clientWidth/Math.max(1,stage.clientHeight);
   const saved={size:renderer.getSize(new THREE.Vector2()),ratio:renderer.getPixelRatio(),fov:camera.fov,aspect:camera.aspect};
@@ -1177,12 +1224,12 @@ async function exportVideo({size='view',repeats=1,progress=()=>{},signal=new Abo
     if(halfFov)camera.fov=2*THREE.MathUtils.radToDeg(halfFov);
     else if(camera.aspect<viewAspect)camera.fov=2*THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(saved.fov)/2)*viewAspect/camera.aspect));
     camera.updateProjectionMatrix();scaleHalo();
-    const {encodeLoop}=await import('./video-export');
-    const result=await encodeLoop({
-      canvas:renderer.domElement,fps:videoFps,frames,signal,progress,
+    const encode=gif?(await import('./gif-export')).encodeGif:(await import('./video-export')).encodeLoop;
+    const result=await encode({
+      canvas:renderer.domElement,fps,frames,signal,progress,
       render:time=>{applyLevels(time);composer.render()}
     });
-    return {...result,width,height,seconds:frames/videoFps};
+    return {...result,width,height,seconds:frames/fps};
   }finally{
     renderer.setPixelRatio(saved.ratio);composer.setPixelRatio(saved.ratio);
     renderer.setSize(saved.size.x,saved.size.y,false);composer.setSize(saved.size.x,saved.size.y);
@@ -1204,14 +1251,22 @@ const videoDialog=el<HTMLDialogElement>('video-dialog');
 let videoAbort:AbortController|null=null;
 function openVideoDialog(){
   el('exports').hidePopover();el('animation-menu').hidePopover();
-  const a=project.animation;
-  el('video-note').textContent=!canEncodeVideo()?'This browser can’t encode video. Try a recent Chrome, Edge, Safari or desktop Firefox.':
-    isAnimated(a)?animationPresets.find(p=>p.id===a.preset)!.name+', a '+a.period+' second loop at '+videoFps+' frames a second.':
-    'This sign isn’t animated, so the video holds still. Choose an effect under Animate first.';
-  el<HTMLButtonElement>('video-start').disabled=!canEncodeVideo();
+  const format=el<HTMLSelectElement>('video-format');
+  if(!canEncodeVideo())format.value='gif';
+  (format.options[0] as HTMLOptionElement).disabled=!canEncodeVideo();
+  describeVideo();
   el('video-progress').hidden=true;el('video-status').textContent='';
   videoDialog.showModal();
 }
+function describeVideo(){
+  const gif=el<HTMLSelectElement>('video-format').value==='gif';
+  const period=project.animation?.period ?? defaultAnimation().period;
+  el('video-repeats-row').hidden=gif;
+  el('video-note').textContent=!animates(project)?'This sign isn’t animated, so the video holds still. Choose an effect under Animate first.':
+    gif?'One '+period+' second loop at '+gifFps+' frames a second, up to '+gifSide+' pixels. GIF has 256 colors, so soft glow shows some banding.':
+    'A '+period+' second loop at '+videoFps+' frames a second.'+(canEncodeVideo()?'':' This browser can’t encode MP4, so only GIF is available.');
+}
+el('video-format').onchange=describeVideo;
 el('video').onclick=openVideoDialog;
 el('anim-video').onclick=openVideoDialog;
 el('video-cancel').onclick=()=>{if(videoAbort)videoAbort.abort();else videoDialog.close()};
@@ -1226,6 +1281,7 @@ el('video-form').onsubmit=async event=>{
   el('video-status').textContent='Rendering…';
   try{
     const video=await exportVideo({
+      format:el<HTMLSelectElement>('video-format').value==='gif'?'gif':'mp4',
       size:el<HTMLSelectElement>('video-size').value,repeats:num('video-repeats'),signal:videoAbort.signal,
       progress:done=>{progressBar.value=done}
     });
@@ -1234,7 +1290,7 @@ el('video-form').onsubmit=async event=>{
   }catch(error){
     el('video-status').textContent=videoAbort.signal.aborted?'Export canceled.':'Export failed: '+(error instanceof Error?error.message:String(error));
   }finally{
-    videoAbort=null;start.disabled=!canEncodeVideo();progressBar.hidden=true;
+    videoAbort=null;start.disabled=false;progressBar.hidden=true;
   }
 };
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');

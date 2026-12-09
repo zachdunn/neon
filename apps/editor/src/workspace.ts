@@ -45,12 +45,13 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <h3>Layers</h3><div class="layers" id="layers"></div></aside></div>
 <section class="popover animation" id="animation-menu" popover><h2>Animation</h2>
 <label>Effect<select id="anim-preset">${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-<small id="anim-about" class="hint"></small>
+<small id="anim-about" class="hint"></small><small id="anim-mixed" class="hint" hidden>Some objects run their own effect. Change it in each object's settings.</small>
 ${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','anim-amount',0,1,.05,.8)}
 <div class="anim-actions"><button id="anim-shuffle" title="Pick different parts and moments">Shuffle</button><button id="anim-play" aria-pressed="true" title="Pause or play the preview">Pause</button></div>
 <button id="anim-video" class="solid">Export video…</button></section>
-<section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="video">Video · MP4</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
+<section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="video">Video · MP4 or GIF</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
+<label>Animation<select id="object-effect"><option value="">Same as sign</option>${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
 <div><button id="duplicate">${icon('copy')}Duplicate</button><button id="delete">${icon('trash-2')}<span id="delete-label">Delete</span></button></div></section>
@@ -60,8 +61,9 @@ ${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','ani
 </form></dialog>
 <dialog id="video-dialog" aria-labelledby="video-heading"><form id="video-form">
 <h2 id="video-heading">Export video</h2><p id="video-note"></p>
+<label class="field">Format<select id="video-format"><option value="mp4">MP4 video</option><option value="gif">Animated GIF</option></select></label>
 <label class="field">Size<select id="video-size"><option value="view">Match the view</option><option value="1080x1080">Square · 1080 × 1080</option><option value="1080x1920">Story · 1080 × 1920</option><option value="1920x1080">Landscape · 1920 × 1080</option></select></label>
-<label class="field">Length<select id="video-repeats"><option value="1">One loop</option><option value="2">Two loops</option><option value="3">Three loops</option></select></label>
+<label class="field" id="video-repeats-row">Length<select id="video-repeats"><option value="1">One loop</option><option value="2">Two loops</option><option value="3">Three loops</option></select></label>
 <progress id="video-progress" max="1" value="0" hidden></progress><small id="video-status" role="status"></small>
 <div class="text-actions"><button type="button" id="video-cancel">Cancel</button><button class="solid" type="submit" id="video-start">Export</button></div></form></dialog>
 <dialog id="text-dialog" aria-labelledby="text-title"><form id="text-form">

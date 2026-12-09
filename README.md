@@ -1,6 +1,6 @@
 # Neon
 
-Design a neon sign in the browser. Draw a tube, set type in monoline script, or import an SVG. Switch between **Shape** to edit the paths and **Light** to orbit the sign and see how it lights the wall. Animate it with a flicker, buzz, sequence or pulse that loops seamlessly. Export a looping video, a PNG, a GLB model, or the project as JSON.
+Design a neon sign in the browser. Draw a tube, set type in monoline script, or import an SVG. Switch between **Shape** to edit the paths and **Light** to orbit the sign and see how it lights the wall. Animate it with a flicker, buzz, sequence, pulse or chase that loops seamlessly, for the whole sign or one object at a time. Export a looping MP4 or GIF, a PNG, a GLB model, or the project as JSON.
 
 [Open the editor](https://zachdunn.com/neon) · [Try the plant-wall sign](https://zachdunn.com/neon#live-laugh-love)
 
@@ -23,14 +23,14 @@ The editor registers [WebMCP](https://webmachinelearning.github.io/webmcp/) tool
 | `add_text` | Set a line of lettering in Evening, Hershey or outline style |
 | `add_tube` | Draw a tube through a list of points, open or closed |
 | `import_svg` | Turn SVG markup into neon |
-| `update_objects` | Recolor, resize, brighten or move objects |
+| `update_objects` | Recolor, resize, brighten, move or give objects their own animation effect |
 | `delete_objects` | Remove objects |
 | `set_scene` | Rename the sign, pick the wall, switch the power and tune lighting |
 | `set_animation` | Pick a looping effect, its length, strength and seed |
 | `undo` | Undo or redo one step |
 | `export_project` / `load_project` | Save and restore the project JSON |
 | `render_image` | Return a JPEG of the current view, optionally at a moment in the animation, so the agent can check its work |
-| `export_video` | Render the animation loop to MP4 (or WebM) and download it |
+| `export_video` | Render the animation loop to MP4 (or WebM) or GIF and download it |
 
 Every edit is one undo step and autosaves like a manual edit.
 

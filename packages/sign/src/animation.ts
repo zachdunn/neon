@@ -4,8 +4,9 @@ import type {Tube} from './model';
 // function of time that repeats exactly every `period` seconds, so a preview,
 // a video export and an agent's still frame all agree, and loops close without
 // a seam.
-export type AnimationPreset='steady'|'flicker'|'buzz'|'sequence'|'pulse';
+export type AnimationPreset='steady'|'flicker'|'buzz'|'sequence'|'pulse'|'chase';
 export type Animation={
+  /** The effect for every part that doesn't choose its own with Tube.effect. */
   preset:AnimationPreset;
   /** Loop length in seconds. */
   period:number;
@@ -20,11 +21,28 @@ export const animationPresets:{id:AnimationPreset;name:string;about:string}[]=[
   {id:'flicker',name:'Flicker',about:'a part or two stutters now and then'},
   {id:'buzz',name:'Buzz',about:'one part cuts out and struggles back on'},
   {id:'sequence',name:'Sequence',about:'parts light one by one from left to right, hold, then go dark'},
-  {id:'pulse',name:'Pulse',about:'the whole sign breathes slowly'}
+  {id:'pulse',name:'Pulse',about:'glow breathes slowly'},
+  {id:'chase',name:'Chase',about:'bright bands travel along each tube, marquee style'}
 ];
 export const animationLimits={period:{min:1,max:12},amount:{min:0,max:1},seed:{min:0,max:9999}};
 export const defaultAnimation=(preset:AnimationPreset='flicker'):Animation=>({preset,period:4,seed:1,amount:.8});
 export const isAnimated=(a:Animation|undefined):a is Animation=>!!a && a.preset!=='steady';
+/** Whether anything on the sign moves: the sign's effect or any part's own. */
+export const animates=(project:{animation?:Animation;tubes:Tube[]})=>
+  isAnimated(project.animation) || project.tubes.some(t=>t.effect!==undefined && t.effect!=='steady');
+
+/** Chase bands for one tube, used by the renderer's shader. */
+export type Chase={bands:number;cycles:number;dark:number};
+/**
+ * Brightness of a chasing tube at `u`, its position along the tube from 0 to
+ * 1, at loop phase `phase`. The editor's shader mirrors this.
+ */
+export function chaseLevel(u:number,phase:number,{bands,cycles,dark}:Chase){
+  const wave=.5+.5*Math.cos(2*Math.PI*(bands*u-cycles*phase));
+  return dark+(1-dark)*wave**3;
+}
+// The mean of the cubed wave over a cycle, for spill light and filled faces.
+const chaseMean=5/16;
 
 // Integer hash to [0, 1). Stable across browsers, unlike Math.random.
 function hash(...values:number[]){
@@ -41,35 +59,59 @@ const fract=(x:number)=>x-Math.floor(x);
 
 // A part is what reads as one thing: a letter of a word, or an object.
 const partKey=(t:Tube)=>t.groupId ?? t.groups?.at(-1) ?? t.id;
+const tubeLength=(t:Tube)=>t.points.reduce((n,p,i)=>i?n+Math.hypot(p[0]-t.points[i-1][0],p[1]-t.points[i-1][1]):0,0);
+
+export type Animator={
+  /** Each tube's brightness multiplier (0 to 1) at `time` seconds, by tube id. */
+  levels(time:number):Map<string,number>;
+  /** Where the loop is at `time`, from 0 to 1. */
+  phase(time:number):number;
+  /** Tubes that chase, by id. Their level is the band pattern's average. */
+  chase:Map<string,Chase>;
+};
 
 /**
- * Prepare an animation for a set of tubes. The returned function gives each
- * tube's brightness multiplier (0 to 1) at time `time` in seconds, keyed by
- * tube id.
+ * Prepare a sign's animation. Each part runs its own effect (Tube.effect) or
+ * the sign's, and parts that share an effect are choreographed together.
  */
-export function animator(tubes:Tube[],animation:Animation):(time:number)=>Map<string,number>{
+export function animator(tubes:Tube[],animation:Animation=defaultAnimation('steady')):Animator{
   const keys=[...new Set(tubes.map(partKey))];
   const index=new Map(keys.map((k,i)=>[k,i]));
-  // Left-to-right rank of each part, by its leftmost point.
   const left=keys.map(()=>Infinity);
+  const effect=keys.map(()=>animation.preset);
+  const seen=new Set<number>();
   for(const t of tubes){
     const i=index.get(partKey(t))!;
     for(const [x] of t.points)left[i]=Math.min(left[i],x);
+    if(!seen.has(i)){seen.add(i);if(t.effect)effect[i]=t.effect}
   }
-  const order=keys.map((_,i)=>i).sort((a,b)=>left[a]-left[b]);
-  const rank=new Array<number>(keys.length);
-  order.forEach((part,r)=>rank[part]=r);
   const {seed,period}=animation;
   const amount=Math.min(1,Math.max(0,animation.amount));
-  const level=partLevel(animation.preset,{seed,period,amount,count:keys.length,rank});
-  return time=>{
-    const phase=fract(time/period);
-    const levels=keys.map((_,part)=>Math.min(1,Math.max(0,level(part,phase))));
-    return new Map(tubes.map(t=>[t.id,levels[index.get(partKey(t))!]]));
+  const dark=1-amount;
+  // Build each effect over just the parts that use it, ranked left to right.
+  const level:((phase:number)=>number)[]=keys.map(()=>()=>1);
+  for(const preset of new Set(effect)){
+    const members=keys.map((_,i)=>i).filter(i=>effect[i]===preset).sort((a,b)=>left[a]-left[b]);
+    const fn=partLevel(preset,{seed,period,amount,count:members.length});
+    members.forEach((part,rank)=>{level[part]=phase=>fn(rank,phase)});
+  }
+  const chase=new Map<string,Chase>();
+  for(const t of tubes){
+    if(effect[index.get(partKey(t))!]!=='chase')continue;
+    chase.set(t.id,{bands:Math.max(1,Math.round(tubeLength(t)/.45)),cycles:Math.max(1,Math.round(period/2)),dark});
+  }
+  const phase=(time:number)=>fract(time/period);
+  return {
+    phase,chase,
+    levels:time=>{
+      const p=phase(time);
+      const levels=keys.map((_,part)=>effect[part]==='chase'?dark+(1-dark)*chaseMean:Math.min(1,Math.max(0,level[part](p))));
+      return new Map(tubes.map(t=>[t.id,levels[index.get(partKey(t))!]]));
+    }
   };
 }
 
-type Setup={seed:number;period:number;amount:number;count:number;rank:number[]};
+type Setup={seed:number;period:number;amount:number;count:number};
 
 // Parts with the lowest hash misbehave first, so at least one always does.
 function victims(seed:number,count:number,share:number){
@@ -86,10 +128,11 @@ const since=(phase:number,start:number,period:number)=>fract(phase-start)*period
 const stutter=(seed:number,part:number,salt:number,seconds:number,dark:number)=>
   hash(seed,part,salt,Math.floor(seconds/.04))<.5?dark:1;
 
-function partLevel(preset:AnimationPreset,{seed,period,amount,count,rank}:Setup):(part:number,phase:number)=>number{
+// `part` is the part's left-to-right rank among the parts sharing this effect.
+function partLevel(preset:AnimationPreset,{seed,period,amount,count}:Setup):(part:number,phase:number)=>number{
   const dark=1-amount;
   switch(preset){
-  case 'steady':return ()=>1;
+  case 'steady':case 'chase':return ()=>1;
   case 'pulse':
     // One breath per loop, never fully off.
     return (_,phase)=>1-amount*.65*(.5-.5*Math.cos(2*Math.PI*phase));
@@ -131,7 +174,7 @@ function partLevel(preset:AnimationPreset,{seed,period,amount,count,rank}:Setup)
     const build=.55,hold=.85;
     const ignite=Math.min(.18,period*.05);
     return (part,phase)=>{
-      const on=build*rank[part]/Math.max(1,count);
+      const on=build*part/Math.max(1,count);
       if(phase<on || phase>=hold)return dark;
       const s=(phase-on)*period;
       return s<ignite?stutter(seed,part,11,s,dark):1;
