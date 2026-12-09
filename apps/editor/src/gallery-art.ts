@@ -12,7 +12,8 @@ export function wallBackground(wall:Project['wall'],shade=.55){
   return `linear-gradient(${tint},${tint}),url("${materialUrl(wall)}") center/cover`;
 }
 
-export type SignArt={svg:SVGSVGElement;animated:boolean;play():void;pause():void};
+/** A sign's picture in the gallery, which can run its loop on demand. */
+export type SignArt={element:Element;animated:boolean;play():void;pause():void};
 
 /**
  * Draws a sign as lit SVG glass: a blurred halo, the tube's colour and a hot
@@ -41,7 +42,8 @@ export function signArt(project:Project,{pad=.14,glow=1,minAspect=0}:{pad?:numbe
         const path=document.createElementNS(NS,'path');
         path.setAttribute('d',d);
         path.setAttribute('class',className);
-        path.setAttribute('fill',t.holes?color:'none');
+        // Filled SVG shapes keep their colour; a white core would wash them out.
+        path.setAttribute('fill',t.holes && className!=='core'?color:'none');
         path.setAttribute('fill-rule','evenodd');
         path.setAttribute('stroke',color);
         path.setAttribute('stroke-width',String(width));
@@ -89,7 +91,7 @@ export function signArt(project:Project,{pad=.14,glow=1,minAspect=0}:{pad?:numbe
     light(anim!.levels(time),anim!.phase(time));
     frame=requestAnimationFrame(tick);
   };
-  return {svg,animated,
+  return {element:svg,animated,
     play(){
       if(!animated || frame || reducedMotion.matches)return;
       anim??=animator(project.tubes,project.animation);
@@ -97,6 +99,47 @@ export function signArt(project:Project,{pad=.14,glow=1,minAspect=0}:{pad?:numbe
     },
     pause(){cancelAnimationFrame(frame);frame=0;light()}};
 }
+
+/**
+ * A clip rendered by the real renderer: a still frame, and a loop that loads
+ * the first time it plays. Calls `fallback` if the still can't load.
+ */
+export function clipArt({poster,video,fallback}:{poster:string;video?:string;fallback?:()=>void}):SignArt{
+  const box=document.createElement('div');
+  box.className='sign-clip';
+  const still=document.createElement('img');
+  still.alt='';
+  still.decoding='async';
+  still.src=poster;
+  if(fallback)still.onerror=fallback;
+  box.append(still);
+  let clip:HTMLVideoElement|undefined,wanted=false;
+  return {element:box,animated:!!video,
+    play(){
+      if(!video || reducedMotion.matches)return;
+      wanted=true;
+      if(!clip){
+        clip=document.createElement('video');
+        clip.muted=true;clip.loop=true;clip.playsInline=true;
+        clip.setAttribute('aria-hidden','true');
+        // Show the moving clip only once it's actually running, so a slow load never blanks the still.
+        clip.onplaying=()=>{if(wanted)box.classList.add('playing')};
+        clip.src=video;
+        box.append(clip);
+      }
+      void clip.play().catch(()=>{});
+    },
+    pause(){
+      wanted=false;
+      clip?.pause();
+      box.classList.remove('playing');
+    }};
+}
+/** The committed still and loop for a starter sign, rendered by scripts/render-starters.mjs. */
+export const starterClip=(slug:string)=>({
+  poster:new URL(/* @vite-ignore */ '../previews/'+slug+'.webp',import.meta.url).href,
+  video:new URL(/* @vite-ignore */ '../previews/'+slug+'.mp4',import.meta.url).href
+});
 
 const touch=matchMedia('(hover: none)');
 const inView=new IntersectionObserver(entries=>{

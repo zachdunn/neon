@@ -12,9 +12,12 @@ let connection:Promise<IDBDatabase>|undefined;
 function database(){
   if(!connection){
     connection=new Promise<IDBDatabase>((resolve,reject)=>{
-      const request=indexedDB.open('neon-editor-drafts',1);
+      const request=indexedDB.open('neon-editor-drafts',2);
       request.onupgradeneeded=()=>{
-        request.result.createObjectStore('drafts',{keyPath:'id'}).createIndex('updated','updated');
+        const db=request.result;
+        if(!db.objectStoreNames.contains('drafts'))db.createObjectStore('drafts',{keyPath:'id'}).createIndex('updated','updated');
+        // Gallery clips rendered from each draft, kept apart so listing drafts stays light.
+        if(!db.objectStoreNames.contains('previews'))db.createObjectStore('previews',{keyPath:'id'});
       };
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error);
@@ -62,10 +65,43 @@ export async function listDrafts(){
 export async function deleteDraft(id:string){
   const db=await database();
   return new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction('drafts','readwrite');
+    const tx=db.transaction(['drafts','previews'],'readwrite');
     tx.oncomplete=()=>resolve();
     tx.onabort=()=>reject(tx.error);
     tx.objectStore('drafts').delete(id);
+    tx.objectStore('previews').delete(id);
     tx.commit();
+  });
+}
+
+/** A short loop and a still frame rendered from a draft, for the gallery. */
+export type Preview={id:string;rendered:number;poster:Blob;video?:Blob};
+
+export async function savePreview(preview:Preview){
+  const db=await database();
+  return new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction('previews','readwrite');
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error);
+    tx.objectStore('previews').put(preview);
+    tx.commit();
+  });
+}
+
+export async function readPreviews(ids:string[]){
+  const db=await database();
+  return new Promise<Map<string,Preview>>((resolve,reject)=>{
+    const store=db.transaction('previews').objectStore('previews');
+    const found=new Map<string,Preview>();
+    let left=ids.length;
+    if(!left)resolve(found);
+    for(const id of ids){
+      const request=store.get(id);
+      request.onsuccess=()=>{
+        if(request.result)found.set(id,request.result);
+        if(!--left)resolve(found);
+      };
+      request.onerror=()=>reject(request.error);
+    }
   });
 }

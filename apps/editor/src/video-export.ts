@@ -2,11 +2,11 @@
 // so the video doesn't depend on how fast this machine renders, and the clip
 // stops one frame short of the loop's start so players repeat it seamlessly.
 // The editor imports this module on demand, so the muxer loads only on export.
-import {BufferTarget,CanvasSource,Mp4OutputFormat,Output,QUALITY_HIGH,WebMOutputFormat,getFirstEncodableVideoCodec} from 'mediabunny';
+import {BufferTarget,CanvasSource,Mp4OutputFormat,Output,QUALITY_HIGH,QUALITY_MEDIUM,WebMOutputFormat,getFirstEncodableVideoCodec} from 'mediabunny';
 
 export type VideoResult={blob:Blob;extension:'mp4'|'webm'|'gif'};
 
-export async function encodeLoop({canvas,fps,frames,render,progress,signal}:{
+export async function encodeLoop({canvas,fps,frames,render,progress,signal,small=false}:{
   canvas:HTMLCanvasElement;
   fps:number;
   frames:number;
@@ -14,9 +14,11 @@ export async function encodeLoop({canvas,fps,frames,render,progress,signal}:{
   render:(time:number)=>void;
   progress:(done:number)=>void;
   signal:AbortSignal;
+  /** Trade quality for size, for gallery previews. */
+  small?:boolean;
 }):Promise<VideoResult>{
   const {width,height}=canvas;
-  const quality=QUALITY_HIGH;
+  const quality=small?QUALITY_MEDIUM:QUALITY_HIGH;
   // H.264 in MP4 plays almost everywhere. Fall back to WebM where it can't be encoded.
   const codec=await getFirstEncodableVideoCodec(['avc','vp9','vp8'],{width,height,quality,frameRate:fps});
   if(!codec)throw new Error('This browser cannot encode video at '+width+' × '+height+'.');
