@@ -41,8 +41,25 @@ pnpm install
 pnpm dev
 ```
 
-Run `pnpm typecheck` to check TypeScript and `pnpm build:worker` to create the production build.
+Run `pnpm typecheck` to check TypeScript in every package and `pnpm build:worker` to create the production build.
+
+## Project layout
+
+| Path | Package | What's in it |
+| --- | --- | --- |
+| `apps/editor` | `@neon/editor` | The web app: three.js scene, Shape and Light editors, gallery, autosave and WebMCP tools |
+| `packages/sign` | `@neon/sign` | The sign model with no UI: tubes, lettering, tube paths, SVG import, presets and wall finishes |
+
+`@neon/sign` ships TypeScript source and the editor imports it directly, so there's no separate build step.
+
+## Contributing
+
+Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org). See [AGENTS.md](AGENTS.md).
 
 ## Deployment
 
-Cloudflare Workers Builds watches `main`, runs `pnpm build:worker`, and deploys `dist-worker` to the `neon-editor` Worker. The [Wrangler configuration](wrangler.jsonc) mounts the static assets at [zachdunn.com/neon](https://zachdunn.com/neon).
+Cloudflare Workers Builds watches `main`, runs `pnpm build:worker`, and deploys `apps/editor/dist-worker` to the `neon-editor` Worker. The [Wrangler configuration](wrangler.jsonc) mounts the static assets at [zachdunn.com/neon](https://zachdunn.com/neon).
+
+## License
+
+[MIT](LICENSE). Fonts, icons and textures are credited in [CREDITS.md](CREDITS.md).

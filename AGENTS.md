@@ -1,0 +1,39 @@
+# AGENTS.md
+
+Guidance for coding agents and contributors working in this repository.
+
+## Project
+
+Neon is a browser editor for neon signs, built with Vite, TypeScript and three.js. It's a pnpm workspace:
+
+- `apps/editor` (`@neon/editor`): the web app. `src/main.ts` holds editor state and UI wiring; `src/webmcp.ts` exposes WebMCP tools for browser agents.
+- `packages/sign` (`@neon/sign`): the sign model with no UI (tubes, lettering, tube paths, SVG import, presets, wall finishes). It ships TypeScript source; there's no build step.
+
+## Commands
+
+Use pnpm. The version is pinned in `package.json` (`corepack enable` picks it up) and Node in `.node-version`.
+
+- `pnpm install`
+- `pnpm dev`: run the editor locally
+- `pnpm typecheck`: type-check every package
+- `pnpm build:worker`: production build into `apps/editor/dist-worker`
+
+Run `pnpm typecheck` and `pnpm build` before you open a pull request. CI runs both.
+
+## Deployment
+
+Cloudflare Workers Builds deploys `main` to the `neon-editor` Worker at zachdunn.com/neon, using the root `wrangler.jsonc`. Its build command is `pnpm build:worker`, set in the Cloudflare dashboard. If you move build output or rename that script, update the dashboard too.
+
+## Commits and pull requests
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for every commit message and every pull request title. Pull requests are squash-merged, so the title becomes the commit on `main`.
+
+```
+<type>(<optional scope>): <summary>
+```
+
+- Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `style`, `test`, `build`, `ci`, `chore`, `revert`.
+- Scopes, when they help: `editor`, `sign`, `webmcp`, `deps`, `deploy`.
+- Write the summary in the imperative and lower case, with no trailing period, in 72 characters or fewer: `feat(editor): add a marble wall finish`.
+- Mark breaking changes with `!` after the type or scope, and explain them in a `BREAKING CHANGE:` footer.
+- Use the body to explain why, when the summary doesn't make that obvious.
