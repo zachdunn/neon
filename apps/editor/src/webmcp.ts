@@ -1,6 +1,6 @@
 // WebMCP tools let a browser agent read and edit the open sign directly.
 // Spec: https://webmachinelearning.github.io/webmcp/ (draft, origin trial in Chrome).
-import {lettering,selectionId,tube,presets,svgTubes,animationPresets,animationLimits,defaultAnimation,tubeStyles,matchingTubeStyle,type Animation,type AnimationPreset,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
+import {lettering,selectionId,tube,presets,svgTubes,animationPresets,animationLimits,defaultAnimation,tubeStyles,matchingTubeStyle,scenePresets,matchingScene,type Animation,type AnimationPreset,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
 import {surfaces,type Surface} from './surfaces';
 
 type ToolAnnotations={readOnlyHint?:boolean;untrustedContentHint?:boolean;consequentialHint?:boolean};
@@ -152,7 +152,9 @@ function summary(bridge:EditorBridge){
   const project=bridge.project();
   return {
     editing:true,name:project.name,wall:project.wall,showMounts:project.showMounts!==false,
-    powered:bridge.powered(),scene:bridge.scene(),animation:project.animation ?? {preset:'steady'},objects:objects(project)
+    powered:bridge.powered(),scene:bridge.scene(),
+    ...(matchingScene(project.wall,bridge.scene()) && {scenePreset:matchingScene(project.wall,bridge.scene())!.id}),
+    animation:project.animation ?? {preset:'steady'},objects:objects(project)
   };
 }
 
@@ -303,10 +305,13 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     name:'set_scene',
     title:'Set the wall and lighting',
     description:'Rename the sign, choose the wall it hangs on, switch the power, show or hide wall mounts, and tune scene lighting. '+
+      'A scenePreset sets the wall and all the lighting at once; wall and lighting fields override it. Scene presets: '+
+      scenePresets.map(s=>s.id+' ('+s.about+')').join(', ')+'. '+
       'Walls: '+walls.map(w=>w+' ('+surfaces[w]+')').join(', ')+'. Lighting: '+
       Object.entries(scene).map(([id,s])=>id+' '+s.min+' to '+s.max+' ('+s.about+')').join(', ')+'.',
     inputSchema:{type:'object',properties:{
       name:{type:'string',minLength:1,maxLength:60},
+      scenePreset:{type:'string',enum:scenePresets.map(s=>s.id)},
       wall:{type:'string',enum:walls},
       powered:{type:'boolean'},
       showMounts:{type:'boolean'},
@@ -314,6 +319,11 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     }},
     execute:input=>edit(project=>{
       if(input.wall!==undefined && !walls.includes(input.wall))fail('wall must be one of '+walls.join(', ')+'.');
+      const preset=input.scenePreset===undefined?undefined:scenePresets.find(s=>s.id===input.scenePreset) ?? fail('scenePreset must be one of '+scenePresets.map(s=>s.id).join(', ')+'.');
+      if(preset){
+        project.wall=preset.wall;
+        for(const [id,value] of Object.entries(preset.lighting) as [SceneSetting,number][])bridge.setScene(id,value);
+      }
       if(input.name!==undefined){
         const name=String(input.name).trim().slice(0,60);
         if(!name)fail('name cannot be empty.');

@@ -1,6 +1,6 @@
 import {listDrafts,readDraft,saveDraft,deleteDraft,savePreview,readPreviews,type Draft,type DraftState,type Preview} from './local-draft';
 import {signArt,clipArt,starterClip,wallBackground,playOnAttention,playWhenVisible,edited,type SignArt} from './gallery-art';
-import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,tubeStyles,applyTubeStyle,matchingTubeStyle,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,tubeStyles,applyTubeStyle,matchingTubeStyle,scenePresets,matchingScene,defaultLighting,type Lighting,type Starter,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, surfaces, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -629,7 +629,7 @@ function sync(){
  el('object-title').textContent=many?multiIds.size+' objects':t?.groups?.length?'Group':svgFace || t?.svgStyle?'SVG':'Tube';
  const smoothing=el<HTMLSelectElement>('smoothing');
  smoothing.selectedIndex=(v.smoothing??0)===0?0:v.smoothing===.10?1:2;
- syncTubeStyle(selected || many?members:[brush]);
+ syncTubeStyle(selected || many?members:[brush]);syncScenePreset();
  input('color').value=v.color;input('diam').value=String(v.radius);input('emit').value=String(v.emission);input('depth').value=String(v.depth);input('wall-'+project.wall).checked=true;
  const groupId=selectedGroupId();
  el('delete-label').textContent=many?'Delete '+multiIds.size:t?.groups?.length?'Delete group':selected!==groupId?'Delete part':svgFace || t?.svgStyle?'Delete logo':'Delete';
@@ -811,11 +811,17 @@ async function openDraft(id:string,ticket:number){
 function openPreset(slug:string){
   const preset=presets.find(item=>item.slug===slug)!;
   history.pushState(null,'',presetUrl(slug));
-  open(preset.create());
+  openStarter(preset);
 }
 
 const surfaceName=(project:Project)=>surfaces[project.wall];
-const motionName=(project:Project)=>animates(project)?animationPresets.find(item=>item.id===(project.animation?.preset ?? 'flicker'))?.name ?? 'Animated':undefined;
+// A sign that's steady overall but has moving parts is named for the first part's effect.
+const motionName=(project:Project)=>{
+  if(!animates(project))return undefined;
+  const sign=project.animation?.preset ?? 'flicker';
+  const id=sign!=='steady'?sign:project.tubes.find(t=>t.effect && t.effect!=='steady')?.effect;
+  return animationPresets.find(item=>item.id===id)?.name ?? 'Animated';
+};
 
 type Clip={poster:string;video?:string};
 const previewUrls:string[]=[];
@@ -995,7 +1001,7 @@ async function openFromUrl(){
     }
   }
   const preset=presets.find(item=>item.slug===slug);
-  if(preset)open(preset.create());
+  if(preset)openStarter(preset);
   else showGallery();
 }
 
@@ -1112,13 +1118,31 @@ el<HTMLSelectElement>('smoothing').onchange=()=>{
   rebuild();
   recordEdit();
 };
+function lighting(){return Object.fromEntries(sceneControls.map(id=>[id,num(id)])) as Lighting}
+function setLighting(next:Lighting){for(const id of sceneControls)input(id).value=String(next[id])}
+/** Check the scene preset tile that matches the wall and lighting, or none. */
+function syncScenePreset(){
+  const match=matchingScene(project.wall,lighting());
+  for(const option of document.querySelectorAll<HTMLInputElement>('input[name="scene-preset"]'))option.checked=option.value===match?.id;
+}
+el('scene-preset').onchange=()=>{
+  const preset=scenePresets.find(s=>s.id===choice('scene-preset'));
+  if(!preset)return;
+  project.wall=preset.wall;setLighting(preset.lighting);
+  sync();rebuild();revealWhenReady();recordEdit();
+};
+/** Open a starter in its own scene, or under default lighting. */
+function openStarter(preset:Starter){
+  setLighting(scenePresets.find(s=>s.id===preset.scene)?.lighting ?? defaultLighting);
+  open(preset.create());
+}
 el('wall').onchange=event=>{
  const choice=event.target;
  if(!(choice instanceof HTMLInputElement))return;
  project.wall=choice.value as Project['wall'];
  sync();rebuild();recordEdit();
 };
-for(const id of sceneControls){input(id).oninput=rebuild;input(id).onchange=()=>recordEdit()}
+for(const id of sceneControls){input(id).oninput=()=>{rebuild();syncScenePreset()};input(id).onchange=()=>recordEdit()}
 input('show-mounts').onchange=()=>{project.showMounts=input('show-mounts').checked;rebuild();recordEdit()};
 const textDialog=el<HTMLDialogElement>('text-dialog');
 const svgFile = input('svg-file');
@@ -1623,7 +1647,7 @@ registerWebMcp({
   openPreset:slug=>{
     const preset=presets.find(item=>item.slug===slug)!;
     history.pushState(null,'',presetUrl(slug));
-    open(preset.create());
+    openStarter(preset);
   },
   load:p=>{
     history.pushState(null,'',presetUrl());

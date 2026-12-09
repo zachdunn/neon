@@ -1,6 +1,6 @@
 import editorIcons from './editor-icons.svg?raw';
 import {surfaces, materialUrl, type Surface} from './surfaces';
-import {animationPresets,tubeStyles,type TubeStyle} from '@neon-signs/sign';
+import {animationPresets,tubeStyles,scenePresets,type TubeStyle,type ScenePreset} from '@neon-signs/sign';
 
 const icon=(name:string)=>`<svg class="editor-icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 
@@ -20,6 +20,8 @@ export const frameStyle=(width:number,height:number)=>{
 };
 /** A short run of lettering in a style's glass: its color, thickness, glow and effect. */
 const styleArt=(s:TubeStyle)=>`<svg class="style-art${s.effect?' effect-'+s.effect:''}" viewBox="0 0 44 22" aria-hidden="true" style="--c:${s.color};--w:${(s.radius*104).toFixed(2)};--g:${(s.emission*1.5).toFixed(1)}px"><path d="M4 16C7 4 12 3 13 9S12 18 17 17 22 6 25 8 25 17 29 16 34 5 37 7 39 15 41 14"/><path class="core" d="M4 16C7 4 12 3 13 9S12 18 17 17 22 6 25 8 25 17 29 16 34 5 37 7 39 15 41 14"/></svg>`;
+/** The scene's wall, dimmed to its room light, with a tube glowing by its bloom. */
+const sceneArt=(s:ScenePreset)=>`<span class="scene-art${s.wall==='floating'?' floating':''}" aria-hidden="true" style="--dim:${Math.max(.05,Math.min(.6,.6-s.lighting.room*.9)).toFixed(2)};--bloom:${(2+s.lighting.bloom*7).toFixed(1)}px">${s.wall==='floating'?'':`<img alt="" src="${materialUrl(s.wall)}">`}<i></i></span>`;
 const capitalize=(text:string)=>text[0].toUpperCase()+text.slice(1);
 const frame=(width:number,height:number,id='')=>`<span class="frame-art" aria-hidden="true"><span ${id?`id="${id}" `:''}style="${frameStyle(width,height)}"></span></span>`;
 
@@ -47,7 +49,8 @@ export const workspace=`${editorIcons}
 <div id="object-bar" hidden><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
 <button popovertarget="object-menu" aria-label="Object settings" title="Object settings">${icon('sliders')}</button><div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div></div><small id="status" role="status"></small></div>
 <div class="scene-drawer"><button id="scene-toggle" class="panel-icon" aria-label="Open scene panel" title="Open scene panel" aria-controls="scene-menu" aria-expanded="false">${icon('chevron-right')}</button>
-<aside class="popover scene" id="scene-menu" aria-labelledby="scene-heading" inert><h2 id="scene-heading">Scene</h2><fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
+<aside class="popover scene" id="scene-menu" aria-labelledby="scene-heading" inert><h2 id="scene-heading">Scene</h2>
+${tiles('scene-preset','Setting',scenePresets.map(s=>({value:s.id,label:s.name,art:sceneArt(s),title:capitalize(s.about)})),'scene-presets',false)}<fieldset class="wall-picker" id="wall"><legend>Wall surface</legend>
 ${(Object.keys(surfaces) as Surface[]).map(surface => `<label class="wall-choice">
   <input type="radio" name="wall" value="${surface}" id="wall-${surface}">
   <span class="wall-sample" aria-hidden="true">${surface === 'floating' ? '' : `<img alt="" src="${materialUrl(surface)}">`}</span>
