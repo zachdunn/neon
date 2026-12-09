@@ -147,3 +147,15 @@ dialog input{font:16px InstrumentSans,sans-serif;letter-spacing:0}
 .identity h1 a:focus-visible{outline:2px solid #f9d7a8;outline-offset:4px}
 #home[aria-busy=true]{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#render canvas{transition:none}}
+
+/* Animation and video export */
+.popover.animation{inset:auto 16px 66px auto}
+.popover .hint,#video-note{font-size:12px;color:var(--muted);line-height:1.4}
+.anim-actions{display:flex;gap:6px}.anim-actions button{flex:1;border:1px solid var(--line)}
+#animate[data-animated=true]{color:#f9d7a8}
+#video-dialog{width:min(360px,calc(100vw - 24px))}
+#video-dialog label.field{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;letter-spacing:0;font-weight:400}
+#video-dialog select{font:12px var(--mono);padding:5px}
+#video-dialog progress{width:100%;accent-color:#f9d7a8}
+#video-status{font:12px var(--mono);color:#c4c3b9}#video-status:empty{display:none}
+@media(max-width:720px){.popover.animation{inset:auto 8px 120px auto}}
