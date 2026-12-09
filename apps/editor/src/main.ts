@@ -1,5 +1,5 @@
-import {listDrafts,readDraft,saveDraft,deleteDraft,type Draft,type DraftState} from './local-draft';
-import {signArt,wallBackground,playOnAttention,playWhenVisible,edited} from './gallery-art';
+import {listDrafts,readDraft,saveDraft,deleteDraft,savePreview,readPreviews,type Draft,type DraftState,type Preview} from './local-draft';
+import {signArt,clipArt,starterClip,wallBackground,playOnAttention,playWhenVisible,edited,type SignArt} from './gallery-art';
 import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,animates,defaultAnimation,animationPresets,animationLimits,type Animation,type AnimationPreset,type Animator,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, surfaces, type WallFinish} from './surfaces';
@@ -661,6 +661,7 @@ function resetView(){
 }
 function open(p:Project,draft?:Draft){
   navigation++;
+  previewAbort?.abort();
   draftId=draft?.id ?? crypto.randomUUID();
   if(draft){
     Object.assign(brush,draft.state.brush);
@@ -716,6 +717,7 @@ function presetUrl(slug?:string){
 }
 
 function showGallery(){
+  if(!el('editor').hidden)capturePreview();
   history.replaceState({neonGallery:true},'');
   const ticket=++navigation;
   const home=el('home');
@@ -739,15 +741,25 @@ async function renderSaved(ticket=navigation){
     if(ticket===navigation)el('gallery-status').textContent='Locally saved signs could not be loaded.';
     return [];
   });
+  const previews=await readPreviews(drafts.map(draft=>draft.id)).catch(()=>new Map<string,Preview>());
   if(ticket!==navigation)return;
+  for(const url of previewUrls.splice(0))URL.revokeObjectURL(url);
+  // A preview counts only if it was rendered after the draft's last edit.
+  const clips=new Map<string,Clip>();
+  for(const draft of drafts){
+    const preview=previews.get(draft.id);
+    if(!preview || preview.rendered<draft.updated)continue;
+    const url=(blob:Blob)=>{const href=URL.createObjectURL(blob);previewUrls.push(href);return href};
+    clips.set(draft.id,{poster:url(preview.poster),video:preview.video && url(preview.video)});
+  }
   const [latest,...rest]=drafts;
-  if(latest)renderResume(latest.state.project,edited(latest.updated),'Keep editing',()=>openDraft(latest.id,ticket));
+  if(latest)renderResume(latest.state.project,edited(latest.updated),'Keep editing',()=>openDraft(latest.id,ticket),clips.get(latest.id));
   else{
     const featured=presets.find(item=>item.slug==='cosmic-diner')!;
-    renderResume(featured.create(),featured.description,'Start from this sign',()=>openPreset(featured.slug));
+    renderResume(featured.create(),featured.description,'Start from this sign',()=>openPreset(featured.slug),starterClip(featured.slug));
   }
   const saved=el('saved-gallery');
-  saved.replaceChildren(...rest.map(draft=>savedCard(draft,ticket)));
+  saved.replaceChildren(...rest.map(draft=>savedCard(draft,ticket,clips.get(draft.id))));
   el('saved-section').hidden=!rest.length;
 }
 
@@ -767,9 +779,22 @@ function openPreset(slug:string){
 const surfaceName=(project:Project)=>surfaces[project.wall];
 const motionName=(project:Project)=>animates(project)?animationPresets.find(item=>item.id===(project.animation?.preset ?? 'flicker'))?.name ?? 'Animated':undefined;
 
+type Clip={poster:string;video?:string};
+const previewUrls:string[]=[];
+/** The rendered clip when there is one, or the drawn approximation when there isn't or it fails to load. */
+function artFor(project:Project,clip:Clip|undefined,options:Parameters<typeof signArt>[1]):SignArt{
+  if(!clip)return signArt(project,options);
+  let current=clipArt({...clip,fallback:()=>{
+    const drawn=signArt(project,options);
+    current.element.replaceWith(drawn.element);
+    current=drawn;
+  }});
+  return {get element(){return current.element},animated:current.animated || animates(project),play:()=>current.play(),pause:()=>current.pause()};
+}
+
 /** The most recent sign, large and running on its own wall, with a way back in. */
-function renderResume(project:Project,detail:string,action:string,onOpen:()=>void){
-  const art=signArt(project,{pad:.08,glow:1.3});
+function renderResume(project:Project,detail:string,action:string,onOpen:()=>void,clip?:Clip){
+  const art=artFor(project,clip,{pad:.08,glow:1.3});
   const heading=document.createElement('h2');
   heading.textContent=project.name;
   heading.id='resume-name';
@@ -781,12 +806,14 @@ function renderResume(project:Project,detail:string,action:string,onOpen:()=>voi
   button.onclick=onOpen;
   const artBox=document.createElement('div');
   artBox.className='resume-art';
-  artBox.append(art.svg);
+  artBox.append(art.element);
   const copy=document.createElement('div');
   copy.className='resume-copy';
   copy.append(heading,meta,button);
   const resume=el('resume');
-  resume.style.background=wallBackground(project.wall,.35);
+  resume.style.background=clip?'':wallBackground(project.wall,.35);
+  resume.classList.toggle('has-clip',!!clip);
+  resume.style.setProperty('--poster',clip?`url("${clip.poster}")`:'none');
   resume.setAttribute('aria-labelledby','resume-name');
   resume.replaceChildren(artBox,copy);
   resume.hidden=false;
@@ -794,12 +821,12 @@ function renderResume(project:Project,detail:string,action:string,onOpen:()=>voi
 }
 
 /** A sign card: lit on its own wall, playing its loop when you hover or focus it. */
-function galleryCard(project:Project,name:string,detail:string,link:HTMLAnchorElement|HTMLButtonElement){
-  const art=signArt(project,{minAspect:1.3});
+function galleryCard(project:Project,name:string,detail:string,link:HTMLAnchorElement|HTMLButtonElement,clip?:Clip){
+  const art=artFor(project,clip,{minAspect:1.3});
   const stage=document.createElement('div');
   stage.className='card-stage';
   stage.style.background=wallBackground(project.wall);
-  stage.append(art.svg);
+  stage.append(art.element);
   const motion=motionName(project);
   if(motion){
     const badge=document.createElement('span');
@@ -825,12 +852,12 @@ function galleryCard(project:Project,name:string,detail:string,link:HTMLAnchorEl
   return card;
 }
 
-function savedCard(draft:Draft,ticket:number){
+function savedCard(draft:Draft,ticket:number,clip?:Clip){
   const project=draft.state.project;
   const link=document.createElement('button');
   link.type='button';
   link.onclick=()=>void openDraft(draft.id,ticket);
-  const card=galleryCard(project,project.name,`${surfaceName(project)} · ${edited(draft.updated)}`,link);
+  const card=galleryCard(project,project.name,`${surfaceName(project)} · ${edited(draft.updated)}`,link,clip);
   const more=document.createElement('button');
   more.className='card-more';
   more.innerHTML='<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
@@ -851,7 +878,7 @@ function savedCard(draft:Draft,ticket:number){
   };
   menu.append(
     item('Rename',()=>renameCard(card,draft)),
-    item('Duplicate',()=>void saveDraft({...structuredClone(draft),id:crypto.randomUUID(),updated:Date.now(),state:{...structuredClone(draft.state),project:{...structuredClone(project),name:project.name+' copy'}}}).then(()=>renderSaved())),
+    item('Duplicate',()=>void duplicateDraft(draft)),
     item('Delete',()=>void removeDraft(draft),true));
   more.onclick=event=>{
     event.stopPropagation();
@@ -870,6 +897,17 @@ let openCardMenu:(()=>void)|undefined;
 function closeCardMenu(){openCardMenu?.();openCardMenu=undefined}
 document.addEventListener('click',event=>{if(!(event.target as Element).closest?.('.card-menu'))closeCardMenu()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape' && openCardMenu){closeCardMenu();event.preventDefault()}});
+
+async function duplicateDraft(draft:Draft){
+  const id=crypto.randomUUID();
+  const copy:Draft={...structuredClone(draft),id,updated:Date.now()};
+  copy.state.project.name=draft.state.project.name+' copy';
+  const preview=(await readPreviews([draft.id]).catch(()=>undefined))?.get(draft.id);
+  await saveDraft(copy);
+  // The copy looks the same, so it can share the original's clip.
+  if(preview && preview.rendered>=draft.updated)await savePreview({...preview,id,rendered:copy.updated}).catch(()=>{});
+  await renderSaved();
+}
 
 function renameCard(card:HTMLElement,draft:Draft){
   const field=document.createElement('input');
@@ -932,7 +970,7 @@ for(const preset of presets){
     event.preventDefault();
     openPreset(preset.slug);
   };
-  el('gallery').append(galleryCard(preset.create(),preset.name,preset.description,link));
+  el('gallery').append(galleryCard(preset.create(),preset.name,preset.description,link,starterClip(preset.slug)));
 }
 el('gallery-new').onclick=startFresh;
 function goHome(){
@@ -1333,8 +1371,6 @@ function videoSize(size:string):[number,number]{
   return [even(stage.clientWidth*scale),even(stage.clientHeight*scale)];
 }
 async function exportVideo({format='mp4',size='view',repeats=1,progress=()=>{},signal=new AbortController().signal}:{format?:'mp4'|'gif';size?:string;repeats?:number;progress?:(done:number)=>void;signal?:AbortSignal}){
-  if(!renderer)throw new Error('3D renderer unavailable.');
-  if(exporting)throw new Error('A video is already exporting.');
   if(format==='mp4' && !canEncodeVideo())throw new Error('This browser cannot encode video. Export a GIF instead.');
   let [width,height]=videoSize(size);
   if(format==='gif'){
@@ -1344,9 +1380,25 @@ async function exportVideo({format='mp4',size='view',repeats=1,progress=()=>{},s
   }
   const gif=format==='gif';
   const fps=gif?gifFps:videoFps;
-  const period=animates(project)?project.animation?.period ?? defaultAnimation().period:2;
   // A GIF loops forever on its own, so it holds one loop.
-  const frames=Math.round(period*fps)*(gif?1:Math.max(1,Math.min(3,Math.round(repeats))));
+  const frames=Math.round(loopPeriod()*fps)*(gif?1:Math.max(1,Math.min(3,Math.round(repeats))));
+  return offscreen(width,height,size!=='view',async canvas=>{
+    const encode=gif?(await import('./gif-export')).encodeGif:(await import('./video-export')).encodeLoop;
+    const result=await encode({
+      canvas,fps,frames,signal,progress,
+      render:time=>{applyLevels(time);composer.render()}
+    });
+    return {...result,width,height,seconds:frames/fps};
+  });
+}
+const loopPeriod=()=>animates(project)?project.animation?.period ?? defaultAnimation().period:2;
+/**
+ * Render at an exact size, off the visible stage, then put the view back.
+ * `fit` frames the sign with some margin; otherwise the view's framing is kept.
+ */
+async function offscreen<T>(width:number,height:number,fit:boolean,run:(canvas:HTMLCanvasElement)=>Promise<T>){
+  if(!renderer)throw new Error('3D renderer unavailable.');
+  if(exporting)throw new Error('A video is already exporting.');
   const stage=el('viewport');
   const viewAspect=stage.clientWidth/Math.max(1,stage.clientHeight);
   const saved={size:renderer.getSize(new THREE.Vector2()),ratio:renderer.getPixelRatio(),fov:camera.fov,aspect:camera.aspect};
@@ -1356,22 +1408,71 @@ async function exportVideo({format='mp4',size='view',repeats=1,progress=()=>{},s
     renderer.setPixelRatio(1);composer.setPixelRatio(1);
     renderer.setSize(width,height,false);composer.setSize(width,height);
     camera.aspect=width/height;
-    const halfFov=size==='view'?0:frameSign(camera.aspect);
+    const halfFov=fit?frameSign(camera.aspect):0;
     if(halfFov)camera.fov=2*THREE.MathUtils.radToDeg(halfFov);
     else if(camera.aspect<viewAspect)camera.fov=2*THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(saved.fov)/2)*viewAspect/camera.aspect));
     camera.updateProjectionMatrix();scaleHalo();
-    const encode=gif?(await import('./gif-export')).encodeGif:(await import('./video-export')).encodeLoop;
-    const result=await encode({
-      canvas:renderer.domElement,fps,frames,signal,progress,
-      render:time=>{applyLevels(time);composer.render()}
-    });
-    return {...result,width,height,seconds:frames/fps};
+    return await run(renderer.domElement);
   }finally{
     renderer.setPixelRatio(saved.ratio);composer.setPixelRatio(saved.ratio);
     renderer.setSize(saved.size.x,saved.size.y,false);composer.setSize(saved.size.x,saved.size.y);
     camera.fov=saved.fov;camera.aspect=saved.aspect;camera.updateProjectionMatrix();
     scaleHalo();viewShift=NaN;exporting=false;
   }
+}
+
+// Gallery previews: a still and one small loop of the sign, rendered by the
+// real renderer and kept with the draft, so the gallery shows the sign as it
+// actually looks rather than an approximation.
+const previewSize:[number,number]=[720,554];
+let previewAbort:AbortController|null=null;
+/** The moment in the loop when the most glass is lit, for the still frame. */
+function brightestTime(){
+  if(!animate || !powered)return null;
+  const period=loopPeriod();
+  let best=0,most=-1;
+  for(let i=0;i<32;i++){
+    const time=i/32*period;
+    let sum=0;for(const level of animate.levels(time).values())sum+=level;
+    if(sum>most){most=sum;best=time}
+  }
+  return best;
+}
+const canvasBlob=(canvas:HTMLCanvasElement,type:string)=>new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not capture a frame.')),type,.86));
+async function renderPreview(signal:AbortSignal){
+  const wall=project.wall==='floating'?undefined:wallMaterial(project.wall);
+  if(wall && !wall.ready)await Promise.race([wall.loaded,new Promise(done=>setTimeout(done,2500))]);
+  signal.throwIfAborted();
+  const [width,height]=previewSize;
+  const moving=animates(project) && powered && canEncodeVideo();
+  return offscreen(width,height,true,async canvas=>{
+    applyLevels(brightestTime());composer.render();
+    const poster=await canvasBlob(canvas,'image/webp');
+    if(!moving)return {poster};
+    const {encodeLoop}=await import('./video-export');
+    const fps=videoFps;
+    const {blob:video}=await encodeLoop({
+      canvas,fps,frames:Math.round(loopPeriod()*fps),signal,progress:()=>{},small:true,
+      render:time=>{applyLevels(time);composer.render()}
+    });
+    return {poster,video};
+  });
+}
+/** Render a preview of the sign being left, if it's a saved draft, and keep it with the draft. */
+function capturePreview(){
+  if(!renderer || !project.tubes.length)return;
+  const id=draftId,sign=project;
+  previewAbort?.abort();
+  const abort=previewAbort=new AbortController();
+  resetView();
+  void (async()=>{
+    const saved=pendingDraft?.id===id || await readDraft(id).then(Boolean,()=>false);
+    if(!saved || sign!==project || abort.signal.aborted)return;
+    const rendered=Date.now();
+    const preview=await renderPreview(abort.signal);
+    await savePreview({id,rendered,...preview});
+    if(!el('home').hidden)void renderSaved();
+  })().catch(error=>console.warn('preview failed',error)).finally(()=>{if(previewAbort===abort)previewAbort=null});
 }
 // Half the vertical field of view that fits the sign, with margin, at this
 // aspect from the current camera distance. Zero when there is nothing to frame.
@@ -1482,3 +1583,14 @@ registerWebMcp({
   })
 });
 openFromUrl();
+
+// Development only: lets scripts/render-starters.mjs render the open sign's
+// gallery clip with the real renderer. Production builds drop this.
+if(import.meta.env.DEV){
+  const dataUrl=(blob:Blob)=>new Promise<string>(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.readAsDataURL(blob)});
+  Object.assign(window,{neonStarters:presets.filter(preset=>preset.slug!=='blank').map(preset=>preset.slug),neonRenderPreview:async()=>{
+    resetView();
+    const preview=await renderPreview(new AbortController().signal);
+    return {poster:await dataUrl(preview.poster),video:preview.video && await dataUrl(preview.video),type:preview.video?.type};
+  }});
+}

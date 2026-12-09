@@ -17,6 +17,7 @@ Use pnpm. The version is pinned in `package.json` (`corepack enable` picks it up
 - `pnpm dev`: run the editor locally
 - `pnpm typecheck`: type-check every package
 - `pnpm build:worker`: production build into `apps/editor/dist-worker`
+- `node apps/editor/scripts/render-starters.mjs <dev server url>`: re-render the starter signs' gallery stills and loops into `apps/editor/public/previews`. Run it after changing a starter preset. It needs `pnpm dev` running, Playwright with Chromium, and ffmpeg.
 
 Run `pnpm typecheck` and `pnpm build` before you open a pull request. CI runs both.
 
