@@ -1,6 +1,6 @@
 // WebMCP tools let a browser agent read and edit the open sign directly.
 // Spec: https://webmachinelearning.github.io/webmcp/ (draft, origin trial in Chrome).
-import {lettering,selectionId,tube,presets,svgTubes,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
+import {lettering,selectionId,tube,presets,svgTubes,animationPresets,animationLimits,defaultAnimation,type Animation,type AnimationPreset,type LetterStyle,type Point,type Project,type Tube} from '@neon-signs/sign';
 import {surfaces,type Surface} from './surfaces';
 
 type ToolAnnotations={readOnlyHint?:boolean;untrustedContentHint?:boolean;consequentialHint?:boolean};
@@ -33,8 +33,24 @@ export type EditorBridge={
   load(project:Project):void;
   undo():boolean;
   redo():boolean;
-  snapshot(maxSide:number):Promise<string>;
+  /** A JPEG data URL. Full power, or the animation at `time` seconds. */
+  snapshot(maxSide:number,time?:number):Promise<string>;
+  /** Renders the animation loop to a video and downloads it. */
+  exportVideo(options:{size:VideoSize;repeats:number;signal?:AbortSignal}):Promise<{file:string;type:string;bytes:number;width:number;height:number;seconds:number}>;
 };
+const videoSizes=['view','1080x1080','1080x1920','1920x1080'] as const;
+type VideoSize=typeof videoSizes[number];
+const effects=animationPresets.map(p=>p.id);
+
+function validAnimation(value:any,base:Animation=defaultAnimation()):Animation|undefined{
+  if(value===undefined || value===null)return undefined;
+  if(typeof value!=='object')fail('animation must be an object.');
+  const preset=(value.preset ?? base.preset) as AnimationPreset;
+  if(!effects.includes(preset))fail('animation.preset must be one of '+effects.join(', ')+'.');
+  if(preset==='steady')return undefined;
+  const number=(key:'period'|'amount'|'seed')=>value[key]===undefined?base[key]:clamp(finite(value[key],'animation.'+key),[animationLimits[key].min,animationLimits[key].max]);
+  return {preset,period:number('period'),seed:Math.round(number('seed')),amount:number('amount')};
+}
 
 const walls=Object.keys(surfaces) as Surface[];
 const styles:LetterStyle[]=['evening','hershey','outline'];
@@ -119,7 +135,7 @@ function summary(bridge:EditorBridge){
   const project=bridge.project();
   return {
     editing:true,name:project.name,wall:project.wall,showMounts:project.showMounts!==false,
-    powered:bridge.powered(),scene:bridge.scene(),objects:objects(project)
+    powered:bridge.powered(),scene:bridge.scene(),animation:project.animation ?? {preset:'steady'},objects:objects(project)
   };
 }
 
@@ -286,6 +302,40 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
       return summary(bridge);
     })
   },{
+    name:'set_animation',
+    title:'Animate the sign',
+    description:'Choose how the sign animates in a seamless loop: '+animationPresets.map(p=>p.id+' ('+p.about+')').join(', ')+'. '+
+      'Parts are letters of a word, or whole objects. period is the loop length in seconds; amount is the effect strength from 0 to 1; '+
+      'seed picks which parts misbehave and when. Omitted fields keep their current values. Check a moment with render_image and time.',
+    inputSchema:{type:'object',properties:{
+      preset:{type:'string',enum:effects},
+      period:{type:'number',minimum:animationLimits.period.min,maximum:animationLimits.period.max,description:'Loop length in seconds. Default 4.'},
+      amount:{type:'number',minimum:0,maximum:1,description:'Effect strength. Default 0.8.'},
+      seed:{type:'integer',minimum:animationLimits.seed.min,maximum:animationLimits.seed.max}
+    }},
+    execute:input=>edit(project=>{
+      const animation=validAnimation({...input,preset:input.preset ?? project.animation?.preset ?? 'flicker'},project.animation ?? defaultAnimation());
+      if(animation)project.animation=animation;
+      else delete project.animation;
+      bridge.commit();
+      return summary(bridge);
+    })
+  },{
+    name:'export_video',
+    title:'Export a video',
+    description:'Render the animation loop to a video file (MP4, or WebM where the browser cannot encode H.264) and save it to the person\'s downloads. '+
+      'Returns the file name, size and duration, not the video. Sizes: view matches the editor view, or 1080x1080, 1080x1920 or 1920x1080.',
+    inputSchema:{type:'object',properties:{
+      size:{type:'string',enum:videoSizes,default:'1080x1080'},
+      repeats:{type:'integer',minimum:1,maximum:3,default:1,description:'How many times the loop plays in the file.'}
+    }},
+    annotations:{consequentialHint:true},
+    execute:async({size,repeats},options)=>{
+      if(!bridge.editing())fail('No sign is open.');
+      if(size!==undefined && !videoSizes.includes(size))fail('size must be one of '+videoSizes.join(', ')+'.');
+      return bridge.exportVideo({size:size ?? '1080x1080',repeats:clamp(Math.round(Number(repeats) || 1),[1,3]),signal:options?.signal});
+    }
+  },{
     name:'undo',
     title:'Undo or redo',
     description:'Step back through the editor history, or forward with redo set to true. Each tool call above is one step.',
@@ -310,7 +360,7 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
     title:'Load a project',
     description:'Open a project from JSON produced by export_project or the editor\'s JSON export. The current sign stays in the browser\'s saved signs.',
     inputSchema:{type:'object',properties:{project:{type:'object',properties:{
-      name:{type:'string'},wall:{type:'string',enum:walls},showMounts:{type:'boolean'},tubes:{type:'array',items:{type:'object'}}
+      name:{type:'string'},wall:{type:'string',enum:walls},showMounts:{type:'boolean'},tubes:{type:'array',items:{type:'object'}},animation:{type:'object'}
     },required:['name','wall','tubes']}},required:['project']},
     annotations:{consequentialHint:true,untrustedContentHint:true},
     execute:({project})=>{
@@ -320,12 +370,14 @@ function tools(bridge:EditorBridge):ModelContextTool[]{
   },{
     name:'render_image',
     title:'Render a picture',
-    description:'Render the sign as it looks right now in the Light view and return a JPEG data URL, so you can check your work.',
-    inputSchema:{type:'object',properties:{maxSide:{type:'integer',minimum:256,maximum:1600,default:768}}},
+    description:'Render the sign as it looks right now in the Light view and return a JPEG data URL, so you can check your work. '+
+      'Shows full power unless you pass time, the moment in the animation loop in seconds.',
+    inputSchema:{type:'object',properties:{maxSide:{type:'integer',minimum:256,maximum:1600,default:768},time:{type:'number',minimum:0}}},
     annotations:{readOnlyHint:true},
-    execute:async({maxSide})=>{
+    execute:async({maxSide,time})=>{
       if(!bridge.editing())fail('No sign is open.');
-      return {image:await bridge.snapshot(Math.max(256,Math.min(1600,Number(maxSide) || 768)))};
+      const moment=time===undefined?undefined:Math.max(0,finite(time,'time'));
+      return {image:await bridge.snapshot(Math.max(256,Math.min(1600,Number(maxSide) || 768)),moment)};
     }
   }];
 }
@@ -350,7 +402,8 @@ function validProject(value:any):Project{
       ...style(t,{color:'#ff58ad',radius:.025,emission:2,depth:0})
     };
   });
-  return {name:String(value.name || 'Untitled').slice(0,60),wall:value.wall,...(value.showMounts===false && {showMounts:false}),tubes};
+  const animation=validAnimation(value.animation);
+  return {name:String(value.name || 'Untitled').slice(0,60),wall:value.wall,...(value.showMounts===false && {showMounts:false}),tubes,...(animation && {animation})};
 }
 
 export function registerWebMcp(bridge:EditorBridge){

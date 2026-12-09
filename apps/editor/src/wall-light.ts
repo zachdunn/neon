@@ -48,8 +48,14 @@ export class WallLight {
 
   get texture(){return this.target.texture}
 
+  // Each segment's tube and full-power radiance, so an animation can dim
+  // tubes by rewriting one attribute instead of rebuilding the geometry.
+  private segmentTubes: string[] = [];
+  private baseRadiance = new Float32Array();
+
   update(renderer: THREE.WebGLRenderer, paths: {t:Tube,c:THREE.Curve<THREE.Vector3>}[], gap:number){
     const starts:number[]=[], ends:number[]=[], colors:number[]=[];
+    this.segmentTubes=[];
     for(const {t,c} of paths){
       if(t.emission<=0)continue;
       const count=Math.min(256,Math.max(1,Math.ceil(c.getLength()/.12)));
@@ -60,6 +66,7 @@ export class WallLight {
         starts.push(a.x,a.y,a.z+gap);
         ends.push(b.x,b.y,b.z+gap);
         colors.push(color.r,color.g,color.b);
+        this.segmentTubes.push(t.id);
       }
     }
     this.geometry.dispose();
@@ -67,6 +74,24 @@ export class WallLight {
       this.geometry.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(data),3));
     }
     this.geometry.instanceCount=starts.length/3;
+    this.baseRadiance=new Float32Array(colors);
+    this.draw(renderer);
+  }
+
+  /** Scale each tube's light by its level (0 to 1), keyed by tube id. */
+  setLevels(renderer: THREE.WebGLRenderer, levels: ReadonlyMap<string,number>|null){
+    const radiance=this.geometry.getAttribute('radiance') as THREE.InstancedBufferAttribute|undefined;
+    if(!radiance)return;
+    const out=radiance.array as Float32Array;
+    for(let i=0;i<this.segmentTubes.length;i++){
+      const level=levels?.get(this.segmentTubes[i]) ?? 1;
+      for(let k=0;k<3;k++)out[i*3+k]=this.baseRadiance[i*3+k]*level;
+    }
+    radiance.needsUpdate=true;
+    this.draw(renderer);
+  }
+
+  private draw(renderer: THREE.WebGLRenderer){
     const previous=renderer.getRenderTarget();
     this.scene.background=new THREE.Color(0);
     renderer.setRenderTarget(this.target);

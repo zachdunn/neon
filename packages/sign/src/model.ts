@@ -1,4 +1,5 @@
 import type {Surface} from './walls';
+import type {Animation} from './animation';
 export type Point = [number,number];
 export type Tube = {id:string; name:string; groupId?:string; groups?:string[]; textGroup?:{id:string;label:string}; points:Point[]; holes?:Point[][]; svgStyle?:'solid'|'outline'; svgBorder?:boolean; color:string; radius:number; emission:number; depth:number; bend?:"rounded"; smoothing?:number};
 // Manual groups wrap existing objects, including glyphs and imported logos.
@@ -26,5 +27,5 @@ export function displayTubes(t:Tube):Tube[]{
     return {...t,points,holes:undefined};
   });
 }
-export type Project = {name:string; showMounts?:boolean; wall:Surface; tubes:Tube[]};
+export type Project = {name:string; showMounts?:boolean; wall:Surface; tubes:Tube[]; animation?:Animation};
 export function tube(name:string,points:Point[],color='#ff58ad'):Tube {return {id:crypto.randomUUID(),name,points,color,radius:.025,emission:2,depth:0}}

@@ -1,5 +1,5 @@
 import {listDrafts,readDraft,saveDraft,type Draft,type DraftState} from './local-draft';
-import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
+import {svgTubes,blankProject,presets,displayTubes,selectionId,offsetGeometry,tube,tubePath,lettering,animator,isAnimated,defaultAnimation,animationPresets,animationLimits,type Animation,type Project,type Point,type Tube,type LetterStyle} from '@neon-signs/sign';
 import {plantFronds} from './plant-fronds';
 import {materialUrl, type WallFinish} from './surfaces';
 import * as THREE from 'three';
@@ -34,6 +34,12 @@ let observer:ResizeObserver;
 let studio:THREE.HemisphereLight,key:THREE.DirectionalLight,fill:THREE.DirectionalLight;
 let mounts:THREE.Group;
 const lightPool:THREE.PointLight[]=[];
+// What an animation dims each frame, recorded by rebuild() at full power.
+const glow:{id:string,material:THREE.MeshStandardMaterial,base:number}[]=[];
+const spill:{id:string,light:THREE.PointLight,base:number}[]=[];
+let animate:((time:number)=>Map<string,number>)|null=null;
+let levelsApplied=false,exporting=false;
+let previewPlaying=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const defaultBrush={color:'#ff58ad',radius:.025,emission:2,depth:0,smoothing:.10};
 const brush={...defaultBrush};
@@ -277,7 +283,7 @@ function configureWallShadows(){
   key.shadow.bias=-.0002;
   wallMesh.receiveShadow=true;
 }
-function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dispose(mounts);for(const light of lightPool)light.intensity=0;
+function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dispose(mounts);for(const light of lightPool)light.intensity=0;glow.length=0;spill.length=0;levelsApplied=false;
  const paths=project.tubes.filter(t=>t.points.length>1).flatMap(displayTubes).map(tubePath);
  for(const {t,c:path,closed,segments} of paths){
  // Set a common peak emission for SVG paints. The lower bound preserves
@@ -296,6 +302,7 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    });
    const edge=face.clone();
    edge.emissiveIntensity*=.35;
+   glow.push({id:t.id,material:face,base:face.emissiveIntensity},{id:t.id,material:edge,base:edge.emissiveIntensity});
    const mesh=new THREE.Mesh(geometry,[face,edge]);
    mesh.position.z=t.depth-t.radius;
    mesh.userData.id=selectionId(t);
@@ -311,6 +318,7 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
      transmission:lit?0:.95,thickness:t.radius*.65,ior:1.46,roughness:.085,envMapIntensity:1.25
    });
    if(lit){
+     glow.push({id:t.id,material:shell,base:shell.emissiveIntensity});
      shell.onBeforeCompile=shader=>{
        // Gas looks brightest through the center of the round tube.
        shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -347,7 +355,7 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
  }
  // Bound total light count for mobile. Distribute across all tubes, proportional to length.
  const total=paths.reduce((n,p)=>n+p.c.getLength(),0);
- if(powered&&total>0&&num('spill')>0){const budget=lightPool.length;for(let i=0;i<budget;i++){let d=(i+.5)*total/budget;for(const {t,c} of paths){const len=c.getLength();if(d<=len){const light=lightPool[i];light.color.set(t.color);light.intensity=t.emission*num('spill')*total/budget*.055*(t.radius/.025);light.position.copy(c.getPointAt(Math.min(1,d/len)));break}d-=len}}}
+ if(powered&&total>0&&num('spill')>0){const budget=lightPool.length;for(let i=0;i<budget;i++){let d=(i+.5)*total/budget;for(const {t,c} of paths){const len=c.getLength();if(d<=len){const light=lightPool[i];light.color.set(t.color);light.intensity=t.emission*num('spill')*total/budget*.055*(t.radius/.025);light.position.copy(c.getPointAt(Math.min(1,d/len)));spill.push({id:t.id,light,base:light.intensity});break}d-=len}}}
  if(project.wall==='plants'&&!foliage){
    foliage=plantFronds();
    wallMesh.add(foliage);
@@ -372,6 +380,7 @@ function rebuild(){if(shaping)draft.render();if(!group)return;dispose(group);dis
    wallLight.update(renderer,paths,num('gap'));
    renderer.shadowMap.needsUpdate=true;
  }
+ animate=isAnimated(project.animation)?animator(project.tubes,project.animation):null;
  bloom.strength=num('bloom');studio.intensity=num('room');key.intensity=num('room')*2;fill.intensity=num('room');scene.environmentIntensity=num('room')*.85;renderer.toneMappingExposure=num('exposure');refreshSelection();
 }
 const wallLight=new WallLight();
@@ -507,6 +516,8 @@ function init(){renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawing
    // Count the whole displayed frame, including shadows and postprocessing.
    renderer.info.autoReset=Boolean(metrics.hidden);
    if(!metrics.hidden)renderer.info.reset();
+   if(exporting)return;
+   applyLevels(previewPlaying?time/1000:null);
    renderFrame();
    if(!metrics.hidden)updateMetrics(time);
  });
@@ -527,8 +538,19 @@ function fitViewToStage(){
 function renderFrame(){
   fitViewToStage();positionSelection();composer.render();
 }
+// Dim tubes, their spill and the wall light for the animation at `time`
+// seconds, or restore full power with null. Cheap enough to run every frame.
+function applyLevels(time:number|null){
+  const levels=animate && powered && time!==null?animate(time):null;
+  if(!levels && !levelsApplied)return;
+  for(const g of glow)g.material.emissiveIntensity=g.base*(levels?.get(g.id) ?? 1);
+  for(const s of spill)s.light.intensity=s.base*(levels?.get(s.id) ?? 1);
+  if(wallMesh.visible)wallLight.setLevels(renderer,levels);
+  levelsApplied=!!levels;
+}
 function sync(){
  if(shaping)draft.render();
+ syncAnimationControls();
  el('multi-bar').hidden=mode!=='select' || multiIds.size<2;
  el('multi-count').textContent=multiIds.size+' selected';
  el<HTMLButtonElement>('make-group').disabled=multiIds.size<2;
@@ -778,6 +800,42 @@ function activateOrbit(){
 el('orbit').onclick=activateOrbit;
 for(const k of ['select','draw'])el(k).onclick=()=>setMode(k);
 el('reset-view').onclick=resetView;el('power').onclick=()=>{powered=!powered;el('power').setAttribute('aria-pressed',String(powered));rebuild();recordEdit()};
+
+function syncAnimationControls(){
+  const a=project.animation ?? defaultAnimation('steady');
+  const on=isAnimated(project.animation);
+  el<HTMLSelectElement>('anim-preset').value=a.preset;
+  input('anim-period').value=String(a.period);
+  input('anim-amount').value=String(a.amount);
+  values();
+  const about=animationPresets.find(p=>p.id===a.preset)!.about;
+  el('anim-about').textContent=about[0].toUpperCase()+about.slice(1)+'.';
+  for(const id of ['anim-period','anim-amount','anim-shuffle','anim-play'])el<HTMLInputElement>(id).disabled=!on;
+  el('animate').dataset.animated=String(on);
+  el('animate-label').textContent=on?animationPresets.find(p=>p.id===a.preset)!.name:'Animate';
+  el('anim-play').textContent=previewPlaying?'Pause':'Play';
+  el('anim-play').setAttribute('aria-pressed',String(previewPlaying));
+}
+function setAnimation(change:Partial<Animation>){
+  const next={...(project.animation ?? defaultAnimation(change.preset)),...change};
+  if(next.preset==='steady')delete project.animation;
+  else project.animation=next;
+  animate=isAnimated(project.animation)?animator(project.tubes,project.animation):null;
+  syncAnimationControls();
+}
+el<HTMLSelectElement>('anim-preset').onchange=()=>{
+  const preset=el<HTMLSelectElement>('anim-preset').value as Animation['preset'];
+  if(preset!=='steady')previewPlaying=true;
+  setAnimation({preset});recordEdit();
+};
+input('anim-period').oninput=()=>setAnimation({period:num('anim-period')});
+input('anim-amount').oninput=()=>setAnimation({amount:num('anim-amount')});
+for(const id of ['anim-period','anim-amount'])input(id).onchange=()=>recordEdit();
+el('anim-shuffle').onclick=()=>{
+  const {seed}=project.animation ?? defaultAnimation();
+  setAnimation({seed:seed%animationLimits.seed.max+1});recordEdit();
+};
+el('anim-play').onclick=()=>{previewPlaying=!previewPlaying;syncAnimationControls()};
 for(const [id,key] of [['color','color'],['diam','radius'],['emit','emission'],['depth','depth']] as const){input(id).oninput=()=>{for(const target of selected?selectedTubes():[brush]){if(key==='color')target.color=input(id).value;else target[key]=num(id)}rebuild()};input(id).onchange=()=>{sync();recordEdit()}}
 el<HTMLSelectElement>('smoothing').onchange=()=>{
   const width=num('smoothing');
@@ -1068,7 +1126,8 @@ const finish=()=>{c.style.cursor=mode==='select' && active?'grab':'';if(active){
 function save(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 // Render a still of the visible stage. The live canvas can be smaller (the
 // Shape preview) or wider (under the scene drawer) than what the person sees.
-function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T):T{
+// Stills show the sign at full power unless a moment in the loop is asked for.
+function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T,time:number|null=null):T{
   const size=renderer.getSize(new THREE.Vector2());
   const stage=el('viewport');
   const resize=(width:number,height:number)=>{
@@ -1078,6 +1137,7 @@ function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T):T{
   camera.clearViewOffset();viewShift=0;
   try{
     resize(stage.clientWidth,stage.clientHeight);
+    applyLevels(time);
     composer.render();
     return read(renderer.domElement);
   }finally{
@@ -1086,6 +1146,96 @@ function renderStill<T>(read:(canvas:HTMLCanvasElement)=>T):T{
 }
 el('png').onclick=()=>{
   renderStill(canvas=>canvas.toBlob(blob=>{if(blob)save(blob,'neon.png')}));
+};
+// Render the loop offline at an exact size and frame rate. Matching the view
+// keeps what the stage shows; a fixed size frames the sign with some margin.
+const videoFps=30;
+const canEncodeVideo=()=>typeof VideoEncoder!=='undefined';
+const even=(n:number)=>Math.max(2,2*Math.round(n/2));
+function videoSize(size:string):[number,number]{
+  if(size!=='view'){const [w,h]=size.split('x').map(Number);return [w,h]}
+  const stage=el('viewport');
+  const scale=1920/Math.max(stage.clientWidth,stage.clientHeight,1);
+  return [even(stage.clientWidth*scale),even(stage.clientHeight*scale)];
+}
+async function exportVideo({size='view',repeats=1,progress=()=>{},signal=new AbortController().signal}:{size?:string;repeats?:number;progress?:(done:number)=>void;signal?:AbortSignal}){
+  if(!renderer)throw new Error('3D renderer unavailable.');
+  if(exporting)throw new Error('A video is already exporting.');
+  const [width,height]=videoSize(size);
+  const period=isAnimated(project.animation)?project.animation.period:2;
+  const frames=Math.round(period*videoFps)*Math.max(1,Math.min(3,Math.round(repeats)));
+  const stage=el('viewport');
+  const viewAspect=stage.clientWidth/Math.max(1,stage.clientHeight);
+  const saved={size:renderer.getSize(new THREE.Vector2()),ratio:renderer.getPixelRatio(),fov:camera.fov,aspect:camera.aspect};
+  exporting=true;
+  camera.clearViewOffset();viewShift=0;
+  try{
+    renderer.setPixelRatio(1);composer.setPixelRatio(1);
+    renderer.setSize(width,height,false);composer.setSize(width,height);
+    camera.aspect=width/height;
+    const halfFov=size==='view'?0:frameSign(camera.aspect);
+    if(halfFov)camera.fov=2*THREE.MathUtils.radToDeg(halfFov);
+    else if(camera.aspect<viewAspect)camera.fov=2*THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(saved.fov)/2)*viewAspect/camera.aspect));
+    camera.updateProjectionMatrix();scaleHalo();
+    const {encodeLoop}=await import('./video-export');
+    const result=await encodeLoop({
+      canvas:renderer.domElement,fps:videoFps,frames,signal,progress,
+      render:time=>{applyLevels(time);composer.render()}
+    });
+    return {...result,width,height,seconds:frames/videoFps};
+  }finally{
+    renderer.setPixelRatio(saved.ratio);composer.setPixelRatio(saved.ratio);
+    renderer.setSize(saved.size.x,saved.size.y,false);composer.setSize(saved.size.x,saved.size.y);
+    camera.fov=saved.fov;camera.aspect=saved.aspect;camera.updateProjectionMatrix();
+    scaleHalo();viewShift=NaN;exporting=false;
+  }
+}
+// Half the vertical field of view that fits the sign, with margin, at this
+// aspect from the current camera distance. Zero when there is nothing to frame.
+function frameSign(aspect:number){
+  let x=0,y=0;
+  for(const t of project.tubes)for(const [px,py] of t.points){x=Math.max(x,Math.abs(px)+t.radius);y=Math.max(y,Math.abs(py)+t.radius)}
+  if(!x && !y)return 0;
+  const margin=1.3;
+  return Math.atan(Math.max(y,x/aspect)*margin/cameraDistance());
+}
+const fileName=(extension:string)=>(project.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'neon')+'.'+extension;
+const videoDialog=el<HTMLDialogElement>('video-dialog');
+let videoAbort:AbortController|null=null;
+function openVideoDialog(){
+  el('exports').hidePopover();el('animation-menu').hidePopover();
+  const a=project.animation;
+  el('video-note').textContent=!canEncodeVideo()?'This browser can’t encode video. Try a recent Chrome, Edge, Safari or desktop Firefox.':
+    isAnimated(a)?animationPresets.find(p=>p.id===a.preset)!.name+', a '+a.period+' second loop at '+videoFps+' frames a second.':
+    'This sign isn’t animated, so the video holds still. Choose an effect under Animate first.';
+  el<HTMLButtonElement>('video-start').disabled=!canEncodeVideo();
+  el('video-progress').hidden=true;el('video-status').textContent='';
+  videoDialog.showModal();
+}
+el('video').onclick=openVideoDialog;
+el('anim-video').onclick=openVideoDialog;
+el('video-cancel').onclick=()=>{if(videoAbort)videoAbort.abort();else videoDialog.close()};
+videoDialog.oncancel=event=>{if(videoAbort){event.preventDefault();videoAbort.abort()}};
+el('video-form').onsubmit=async event=>{
+  event.preventDefault();
+  if(videoAbort)return;
+  const progressBar=el<HTMLProgressElement>('video-progress');
+  const start=el<HTMLButtonElement>('video-start');
+  videoAbort=new AbortController();
+  start.disabled=true;progressBar.hidden=false;progressBar.value=0;
+  el('video-status').textContent='Rendering…';
+  try{
+    const video=await exportVideo({
+      size:el<HTMLSelectElement>('video-size').value,repeats:num('video-repeats'),signal:videoAbort.signal,
+      progress:done=>{progressBar.value=done}
+    });
+    save(video.blob,fileName(video.extension));
+    videoDialog.close();
+  }catch(error){
+    el('video-status').textContent=videoAbort.signal.aborted?'Export canceled.':'Export failed: '+(error instanceof Error?error.message:String(error));
+  }finally{
+    videoAbort=null;start.disabled=!canEncodeVideo();progressBar.hidden=true;
+  }
 };
 el('json').onclick=()=>save(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),'neon.json');
 el('glb').onclick=()=>{new GLTFExporter().parse(group,r=>{if(r instanceof ArrayBuffer)save(new Blob([r],{type:'model/gltf-binary'}),'neon.glb')},e=>{el('status').textContent=String(e)},{binary:true})};
@@ -1120,7 +1270,13 @@ registerWebMcp({
   },
   undo:()=>stepHistory(-1),
   redo:()=>stepHistory(1),
-  snapshot:maxSide=>new Promise((resolve,reject)=>{
+  exportVideo:async options=>{
+    const video=await exportVideo(options);
+    const name=fileName(video.extension);
+    save(video.blob,name);
+    return {file:name,type:video.blob.type,bytes:video.blob.size,width:video.width,height:video.height,seconds:video.seconds};
+  },
+  snapshot:(maxSide,time)=>new Promise((resolve,reject)=>{
     if(!renderer){reject(new Error('3D renderer unavailable.'));return}
     try{
       resolve(renderStill(source=>{
@@ -1129,7 +1285,7 @@ registerWebMcp({
         canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
         canvas.getContext('2d')!.drawImage(source,0,0,canvas.width,canvas.height);
         return canvas.toDataURL('image/jpeg',.85);
-      }));
+      },time ?? null));
     }catch(error){reject(error)}
   })
 });

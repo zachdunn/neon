@@ -1,5 +1,6 @@
 import editorIcons from './editor-icons.svg?raw';
 import {surfaces, materialUrl, type Surface} from './surfaces';
+import {animationPresets} from '@neon-signs/sign';
 
 const icon=(name:string)=>`<svg class="editor-icon" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 
@@ -26,7 +27,7 @@ export const workspace=`${editorIcons}
   <button id="angled" title="Drag to orbit · Click for three-quarter view">Perspective</button>
 </div>
 <div class="zoom-tools" role="group" aria-label="View controls"><button id="zoom-out" aria-label="Zoom out">${icon('minus')}</button><button id="zoom-in" aria-label="Zoom in">${icon('plus')}</button><button id="reset-view" title="Restore front view and starting zoom">${icon('maximize')}Reset view</button></div>
-<div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="power">${icon('power')}Power</button></div>
+<div id="selection-marquee" hidden></div><div id="selection-frame" hidden></div><div class="view-tools"><button id="animate" popovertarget="animation-menu" title="Animate the sign">${icon('zap')}<span id="animate-label">Animate</span></button><button id="power">${icon('power')}Power</button></div>
 <nav class="tools" aria-label="Editor tools"><button id="orbit" title="Drag to orbit in Light view (Esc)">${icon('globe')}Orbit</button><button id="select" title="Select an item or drag across items to select them · Shift-click to add or remove">${icon('mouse-pointer')}Select</button><button id="draw">${icon('edit-2')}Draw</button><button id="text-tool">${icon('type')}Text</button><button id="import-svg" title="Choose, paste, or drop an SVG" aria-label="Import SVG">${icon('upload')}SVG</button></nav>
 <div id="multi-bar" hidden><span id="multi-count" role="status"></span><button id="make-group" title="Group (⌘G / Ctrl+G)" class="solid">Group</button></div>
 <div id="object-bar" hidden><label class="chip" title="Glass color"><input id="color" type="color" aria-label="Glass color"></label>
@@ -42,7 +43,13 @@ ${(Object.keys(surfaces) as Surface[]).map(surface => `<label class="wall-choice
 ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${range('Room light','room',0,1,.02,.22)}${range('Exposure','exposure',.4,2,.05,1)}${range('Light spill','spill',0,2,.05,1)}
 <label><input id="show-metrics" type="checkbox"> Show performance metrics</label>
 <h3>Layers</h3><div class="layers" id="layers"></div></aside></div>
-<section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
+<section class="popover animation" id="animation-menu" popover><h2>Animation</h2>
+<label>Effect<select id="anim-preset">${animationPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+<small id="anim-about" class="hint"></small>
+${range('Loop length (seconds)','anim-period',1,12,.5,4)}${range('Strength','anim-amount',0,1,.05,.8)}
+<div class="anim-actions"><button id="anim-shuffle" title="Pick different parts and moments">Shuffle</button><button id="anim-play" aria-pressed="true" title="Pause or play the preview">Pause</button></div>
+<button id="anim-video" class="solid">Export video…</button></section>
+<section class="popover" id="exports" popover><h2>Export</h2><button id="png">PNG image</button><button id="video">Video · MP4</button><button id="glb">3D model · GLB</button><button id="json">Project · JSON</button></section>
 <section class="popover object" id="object-menu" popover><h2 id="object-title">Tube</h2><label id="svg-style-row" hidden>SVG style<select id="svg-style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>${range('Radius','diam',.008,.07,.002,.025)}${range('Brightness','emit',0,5,.1,2)}${range('Depth','depth',-.05,.5,.01,0)}
 <label id="smoothing-label">Freehand smoothing<select id="smoothing"><option value="0">Off</option><option value="0.10">Light</option><option value="0.22">Strong</option></select></label>
 <button id="ungroup" title="Ungroup (⇧⌘G / Ctrl+Shift+G)" hidden>Ungroup</button>
@@ -51,6 +58,12 @@ ${range('Wall gap','gap',.12,.7,.02,.22)}${range('Bloom','bloom',0,2,.05,.65)}${
 <h2 id="new-heading">Start a new sign?</h2><p>Start with a blank canvas and fresh scene settings. Your saved signs are available in the gallery.</p>
 <div><button value="cancel" autofocus>Cancel</button><button class="solid" value="clear">Start new sign</button></div>
 </form></dialog>
+<dialog id="video-dialog" aria-labelledby="video-heading"><form id="video-form">
+<h2 id="video-heading">Export video</h2><p id="video-note"></p>
+<label class="field">Size<select id="video-size"><option value="view">Match the view</option><option value="1080x1080">Square · 1080 × 1080</option><option value="1080x1920">Story · 1080 × 1920</option><option value="1920x1080">Landscape · 1920 × 1080</option></select></label>
+<label class="field">Length<select id="video-repeats"><option value="1">One loop</option><option value="2">Two loops</option><option value="3">Three loops</option></select></label>
+<progress id="video-progress" max="1" value="0" hidden></progress><small id="video-status" role="status"></small>
+<div class="text-actions"><button type="button" id="video-cancel">Cancel</button><button class="solid" type="submit" id="video-start">Export</button></div></form></dialog>
 <dialog id="text-dialog" aria-labelledby="text-title"><form id="text-form">
 <label id="text-title" for="sign-text">Sign text</label>
 <input id="sign-text" maxlength="32" required autocomplete="off" placeholder="After Hours">
