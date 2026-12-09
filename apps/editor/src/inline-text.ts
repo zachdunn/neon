@@ -205,6 +205,8 @@ export class InlineText {
     measure.font = font;
     this.line.style.font = font;
     this.line.style.height = this.line.style.lineHeight = lineHeight + 'px';
+    // Script tails swing past their advance, so pad the frame on both sides.
+    this.line.style.padding = `0 ${PAD * PPU}px`;
     this.line.replaceChildren(
       ...layout.glyphs.map((glyph) => {
         const span = document.createElement('span');
@@ -217,7 +219,7 @@ export class InlineText {
     );
     const first = layout.glyphs[0];
     this.frameBox = {
-      left: first ? first.start : -0.6,
+      left: (first ? first.start : -0.6) - PAD,
       top: layout.top + PAD,
       bottom: layout.bottom - PAD,
     };

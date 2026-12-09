@@ -259,6 +259,26 @@ function startTextEdit(
   );
   inlineText.start({ center, scale, z: front + 0.06, text, style, color: textEdit.template.color });
 }
+/** The text object whose letters' box holds this point, topmost first. */
+function textGroupAt(x: number, y: number) {
+  const boxes = new Map<string, [number, number, number, number]>();
+  for (const t of project.tubes) {
+    const id = t.textGroup?.id;
+    if (!id) continue;
+    const box = boxes.get(id) ?? [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [px, py] of t.points) {
+      box[0] = Math.min(box[0], px);
+      box[1] = Math.min(box[1], py);
+      box[2] = Math.max(box[2], px);
+      box[3] = Math.max(box[3], py);
+    }
+    boxes.set(id, box);
+  }
+  const pad = 0.05;
+  return [...boxes]
+    .reverse()
+    .find(([, [l, b, r, t]]) => x >= l - pad && x <= r + pad && y >= b - pad && y <= t + pad)?.[0];
+}
 /** Reopen a text object for typing, keeping its color, size, place and groups. */
 function editTextGroup(id: string) {
   const originals = project.tubes.filter((t) => t.textGroup?.id === id);
@@ -2450,10 +2470,18 @@ function bindPointer() {
   let active: Tube | null = null;
   let start: THREE.Vector3 | null = null;
   let originals: { tube: Tube; geometry: Pick<Tube, 'points' | 'holes'> }[] = [];
-  c.ondblclick = () => {
+  // A double click on the canvas should never select page text.
+  c.addEventListener('mousedown', (e) => {
+    if (e.detail > 1) e.preventDefault();
+  });
+  c.ondblclick = (e) => {
     const text = current()?.textGroup;
     if (mode === 'select' && text && selectedTubes().every((t) => t.textGroup?.id === text.id))
       if (editTextGroup(text.id)) return;
+    // The gaps between letters belong to the text too.
+    const p = mode === 'select' && inlineText ? point(e as PointerEvent) : null;
+    const hit = p && textGroupAt(p.x, p.y);
+    if (hit && editTextGroup(hit)) return;
     if (mode === 'select' && current()?.smoothing !== undefined) setView(true);
   };
   function cast(e: PointerEvent) {
