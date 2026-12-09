@@ -32,6 +32,8 @@ function tubeColor(paint: string | undefined, node: SVGElement, brushColor: stri
   return '#' + [r,g,b].map(channel => channel.toString(16).padStart(2,'0')).join('');
 }
 
+type SvgStyle = {visibility?: string, opacity: number, stroke?: string, strokeOpacity: number, strokeWidth: number, fill?: string, fillOpacity: number};
+
 export function svgTubes(source: string, name: string, anchor: Point, brush: Pick<Tube,'color'|'emission'|'depth'|'radius'>) {
   if (source.length > 256_000) throw new Error(tooComplex);
   if (/<!ENTITY/i.test(source)) throw new Error(flatten);
@@ -63,7 +65,8 @@ export function svgTubes(source: string, name: string, anchor: Point, brush: Pic
     throw new Error('Could not read the SVG geometry. Try exporting the paths again.');
   }
   for (const path of data.paths) {
-    const {style, node} = path.userData!;
+    // SVGLoader types userData loosely; parse() always sets the computed style and source node.
+    const {style, node} = path.userData as {style: SvgStyle, node: SVGElement};
     if (style.visibility === 'hidden' || style.visibility === 'collapse' || style.opacity === 0) continue;
     const stroke = style.strokeOpacity > 0 && style.strokeWidth > 0 ? tubeColor(style.stroke,node,brush.color) : null;
     const fill = style.fillOpacity > 0 ? tubeColor(style.fill,node,brush.color) : null;
