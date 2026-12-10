@@ -48,7 +48,10 @@ export function renderLayers(
   );
   function list(layers: Map<string, Layer>, nested: boolean) {
     const ul = document.createElement('ul');
-    for (const layer of layers.values()) {
+    // Newest object first, so what was added last sits at the top of the
+    // list. Members of a group, such as letters, keep their reading order.
+    const ordered = nested ? [...layers.values()] : [...layers.values()].reverse();
+    for (const layer of ordered) {
       const li = document.createElement('li'),
         row = document.createElement('div');
       const name = document.createElement(nested ? 'span' : 'button');
