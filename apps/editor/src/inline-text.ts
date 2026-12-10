@@ -7,10 +7,8 @@ const styles: [LetterStyle, string][] = [
   ['hershey', 'Hershey'],
   ['outline', 'Outline'],
 ];
-/** CSS pixels per sign unit in the text field. Kept low so the 1px caret reads as a tube. */
-const PPU = 55;
-/** CSS pixels per sign unit in the lettering bar. */
-const BAR_PPU = 110;
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
 const MAX = 32;
 const PAD = 0.08;
 
@@ -46,12 +44,22 @@ export class InlineText {
   private readonly barSurface: HtmlSurface;
   private edit: TextEdit | null = null;
   private frameBox = { left: 0, top: 0, bottom: 0 };
+  /**
+   * CSS pixels per sign unit in the text field. It follows the camera, in
+   * steps, so the field is drawn at the screen's own resolution.
+   */
+  private ppu = 110;
+  private composing = false;
+  /** Width of the field in sign units. */
+  private textWidth = 1;
+  private readonly canvas: HTMLCanvasElement;
 
   constructor(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     private readonly handlers: Handlers,
   ) {
+    this.canvas = renderer.domElement;
     const line = document.createElement('div');
     line.className = 'neon-type';
     line.contentEditable = 'plaintext-only';
@@ -100,7 +108,11 @@ export class InlineText {
     line.addEventListener('input', (event) => {
       if (!(event as InputEvent).isComposing) this.render(this.selection());
     });
-    line.addEventListener('compositionend', () => this.render(this.selection()));
+    line.addEventListener('compositionstart', () => (this.composing = true));
+    line.addEventListener('compositionend', () => {
+      this.composing = false;
+      this.render(this.selection());
+    });
     line.addEventListener('blur', () => {
       // Leaving the window keeps the edit open; clicking elsewhere finishes it.
       setTimeout(() => {
@@ -192,7 +204,8 @@ export class InlineText {
   }
 
   /** Rebuild the line from what was typed so every character spans its neon glyph. */
-  private render(caret: { start: number; end: number }) {
+  private render(caret: { start: number; end: number }, notify = true) {
+    const PPU = this.ppu;
     const edit = this.edit;
     if (!edit) return;
     let text = (this.line.textContent ?? edit.text).replace(/\s/g, ' ');
@@ -200,7 +213,9 @@ export class InlineText {
     edit.text = text;
     const layout = letterLayout(text, edit.style, true);
     const lineHeight = (layout.top - layout.bottom + 2 * PAD) * PPU;
-    const fontSize = Math.max(10, (layout.top - layout.bottom) * PPU * 0.9);
+    // An empty field shows a placeholder at the caret's height instead of a letter's.
+    const fill = layout.glyphs.length ? 0.9 : 0.3;
+    const fontSize = Math.max(10, (layout.top - layout.bottom) * PPU * fill);
     const font = `${fontSize}px monospace`;
     measure.font = font;
     this.line.style.font = font;
@@ -218,20 +233,31 @@ export class InlineText {
       }),
     );
     const first = layout.glyphs[0];
+    this.textWidth = first ? layout.glyphs.at(-1)!.end - first.start + 2 * PAD : 1;
     this.frameBox = {
-      left: (first ? first.start : -0.6) - PAD,
+      left: first ? first.start - PAD : NaN,
       top: layout.top + PAD,
       bottom: layout.bottom - PAD,
     };
-    this.line.style.minWidth = first ? '' : 1.2 * PPU + 'px';
     for (const button of this.bar.querySelectorAll<HTMLButtonElement>('[data-style]'))
       button.setAttribute('aria-checked', String(button.dataset.style === edit.style));
-    const missing = layout.glyphs.filter((g) => g.missing).map((g) => g.char);
-    const error = this.handlers.change(text, edit.style);
-    this.status.textContent = missing.length
-      ? `${edit.style[0].toUpperCase() + edit.style.slice(1)} has no “${missing[0]}”`
-      : error || 'Enter to finish · Esc to undo';
+    if (notify) {
+      const missing = layout.glyphs.filter((g) => g.missing).map((g) => g.char);
+      const error = this.handlers.change(text, edit.style);
+      this.status.textContent = missing.length
+        ? `${edit.style[0].toUpperCase() + edit.style.slice(1)} has no “${missing[0]}”`
+        : error || 'Enter to finish · Esc to undo';
+    }
     if (document.activeElement === this.line) this.restore(caret);
+  }
+
+  /** CSS pixels one sign unit spans on screen at `x, y, z`. */
+  private screenScale(camera: THREE.Camera, x: number, y: number, z: number) {
+    _a.set(x, y, z).project(camera);
+    _b.set(x + 1, y, z).project(camera);
+    const w = this.canvas.clientWidth,
+      h = this.canvas.clientHeight;
+    return Math.hypot(((_b.x - _a.x) * w) / 2, ((_b.y - _a.y) * h) / 2);
   }
 
   /** Call every frame before rendering. */
@@ -240,16 +266,34 @@ export class InlineText {
     if (!edit) return;
     const k = edit.scale,
       [cx, cy] = edit.center;
-    const worldPerPixel = k / PPU;
-    const left = cx + this.frameBox.left * k;
+    const screen = this.screenScale(camera, cx, cy, edit.z);
+    if (!screen) return;
+    // Match the field to the screen in quarter-octave steps, so zooming
+    // relayouts it a handful of times rather than every frame.
+    // Cap the field near 4096 CSS pixels wide however far the camera zooms in.
+    const width = Math.max(1, this.textWidth);
+    const ppu = Math.min(
+      4096 / width,
+      Math.max(24, 2 ** (Math.round(Math.log2(screen * k) * 4) / 4)),
+    );
+    if (ppu !== this.ppu && !this.composing) {
+      this.ppu = ppu;
+      this.render(this.selection(), false);
+    }
+    const worldPerPixel = k / this.ppu;
+    // An empty field is as wide as its placeholder, centered on the click.
+    const left = Number.isNaN(this.frameBox.left)
+      ? cx - (this.line.offsetWidth * worldPerPixel) / 2
+      : cx + this.frameBox.left * k;
     this.lineSurface.place(camera, left, cy + this.frameBox.top * k, edit.z, worldPerPixel);
-    const barWidth = (this.bar.offsetWidth * k) / BAR_PPU;
+    // The lettering bar keeps a constant size on screen, like the rest of the UI.
+    const barWidth = this.bar.offsetWidth / screen;
     this.barSurface.place(
       camera,
       cx - barWidth / 2,
-      cy + this.frameBox.bottom * k - 0.08 * k,
+      cy + this.frameBox.bottom * k - 10 / screen,
       edit.z,
-      k / BAR_PPU,
+      1 / screen,
     );
   }
 }

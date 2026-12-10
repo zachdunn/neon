@@ -146,7 +146,8 @@ body:not(.editing) header :is(.actions, .switch) {
   position: relative;
   height: calc(100dvh - 62px);
   isolation: isolate;
-  overflow: hidden;
+  /* clip, not hidden: the in-place text editor's caret must not scroll it. */
+  overflow: clip;
   background: #09090f;
 }
 #render,
@@ -1073,6 +1074,17 @@ dialog input {
 }
 #render canvas {
   transition: opacity 180ms ease-out;
+}
+/* The text editor's elements live inside the canvas and can be far wider
+   than it. Never let them, or the caret following the typing, scroll the page. */
+#render canvas {
+  overflow: clip;
+}
+.neon-type,
+.neon-type-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 #render.loading canvas {
   opacity: 0;
@@ -2334,15 +2346,13 @@ dialog .help-setting {
   text-decoration: wavy underline #ff6b6b;
 }
 .neon-type:empty::before {
+  /* Same size as the caret, which follows the field's font size. */
   content: attr(data-placeholder);
   display: block;
-  width: 100%;
+  padding: 0 0.2em;
   color: #ffffff55;
-  font:
-    500 22px TikTokSans,
-    system-ui,
-    sans-serif;
-  text-align: center;
+  font-family: TikTokSans, system-ui, sans-serif;
+  font-weight: 500;
 }
 .neon-type[hidden],
 .neon-type-bar[hidden] {
